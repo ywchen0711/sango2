@@ -269,9 +269,27 @@
     return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
   }
 
+  // ---- 開源美術：img/worldmap.png (真實地形：AWS Terrain Tiles 高程、Natural Earth 河湖；山和樹來自 CC0 的 Ninja Adventure 素材包)
+  //      img/mapicons.png (城池圖示，同一素材包)；都由 tools/build_map.py 產生。圖還沒載入時先畫程式生成的地圖
+  var MAPIMG = new Image(), ICONS = new Image();
+  MAPIMG.onload = function () { base = null; tintCache = null; };
+  MAPIMG.src = 'img/worldmap.png?v=1'; ICONS.src = 'img/mapicons.png?v=1';
+  var ICON_RECT = { village: [0, 16, 16, 16], town: [16, 0, 16, 32], capital: [32, 16, 32, 16], pass: [64, 0, 16, 32] };
+
   // 地形底圖：每 4 個點一格，像素風
   var CELL = 4, GW = MW / CELL, GH = MH / CELL, base = null, landMask = null, nearest = null;
   function buildBase() {
+    if (MAPIMG.complete && MAPIMG.naturalWidth) {
+      var mc = document.createElement('canvas'); mc.width = MAPIMG.naturalWidth; mc.height = MAPIMG.naturalHeight;
+      var mg = mc.getContext('2d'); mg.drawImage(MAPIMG, 0, 0);
+      var md = null; try { md = mg.getImageData(0, 0, mc.width, mc.height).data; } catch (e) { md = null; }
+      if (md) {
+        landMask = new Uint8Array(GW * GH); nearest = new Int16Array(GW * GH);
+        var sx = mc.width / GW, sy = mc.height / GH;
+        for (var q0 = 0; q0 < GW * GH; q0++) { var ix = Math.floor((q0 % GW + 0.5) * sx), iy = Math.floor((Math.floor(q0 / GW) + 0.5) * sy); landMask[q0] = md[(iy * mc.width + ix) * 4 + 3] === 255 ? 1 : 0; }
+        base = mc; findNearest(); return;
+      }
+    }
     var c = document.createElement('canvas'); c.width = GW; c.height = GH;
     var g = c.getContext('2d'), img = g.createImageData(GW, GH), d = img.data;
     landMask = new Uint8Array(GW * GH); nearest = new Int16Array(GW * GH);
@@ -326,7 +344,9 @@
       var la = 39.2 + Math.sin((lo - 100) * 0.55) * 0.7 + (lo > 112 ? 1.2 : 0.6) - (lo < 104 ? 0.3 : 0);
       if (hash(lo * 10, 3) < 0.85) g.fillRect(Math.round(px(lo) / CELL), Math.round(py(la) / CELL), 1, 1);
     }
-    base = c;
+    base = c; findNearest();
+  }
+  function findNearest() {
     for (var q = 0; q < GW * GH; q++) {
       var cx = (q % GW + 0.5) * CELL, cy = (Math.floor(q / GW) + 0.5) * CELL, best = 0, bd = 1e9;
       for (var j = 0; j < NODES.length; j++) { var dd = (cx - px(NODES[j][2])) * (cx - px(NODES[j][2])) + (cy - py(NODES[j][3])) * (cy - py(NODES[j][3])); if (dd < bd) { bd = dd; best = j; } }
@@ -348,7 +368,7 @@
       var f = w.owner[nearest[q]], col = cols[f], x = q % GW, y = Math.floor(q / GW);
       var edge = (x > 0 && nearest[q - 1] >= 0 && w.owner[nearest[q - 1]] !== f) || (y > 0 && nearest[q - GW] >= 0 && w.owner[nearest[q - GW]] !== f) ||
                  (x < GW - 1 && nearest[q + 1] >= 0 && w.owner[nearest[q + 1]] !== f) || (y < GH - 1 && nearest[q + GW] >= 0 && w.owner[nearest[q + GW]] !== f);
-      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 150 : f === 'player' ? 96 : 58;
+      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 170 : f === 'player' ? 74 : 40;
     }
     g.putImageData(img, 0, 0);
     tintCache = c; tintKey = key;
@@ -407,7 +427,16 @@
       if (ui.sel === i) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 22 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
       if (w.threat && w.threat.node === i) { g.fillStyle = 'rgba(230,40,30,' + (0.35 + Math.sin(now / 120) * 0.2) + ')'; g.beginPath(); g.arc(x, y - 4, 20, 0, 6.283); g.fill(); }
       if (near && f !== 'player') { g.strokeStyle = 'rgba(255,90,60,0.9)'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y - 4, 17, 0, 6.283); g.stroke(); g.setLineDash([]); }
-      icon(g, x, y, n[6], col, n[4]);
+      if (ICONS.complete && ICONS.naturalWidth) {
+        var key = n[6] === 'k' ? 'capital' : n[6] === 'p' ? 'pass' : n[4] >= 3 ? 'town' : 'village', rc = ICON_RECT[key];
+        var sc = key === 'capital' ? 1.25 : 1.5, iw = rc[2] * sc, ih = rc[3] * sc, ix0 = Math.round(x - iw / 2), iy0 = Math.round(y + 6 - ih);
+        g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y + 5, iw / 2 + 2, 5, 0, 0, 6.283); g.fill();
+        g.drawImage(ICONS, rc[0], rc[1], rc[2], rc[3], ix0, iy0, iw, ih);
+        // 勢力的旗子
+        var fx = ix0 + iw - 4, fy = iy0 - 6;
+        g.fillStyle = '#2a2018'; g.fillRect(fx, fy, 2, 14);
+        g.fillStyle = col; g.fillRect(fx + 2, fy, 11, 7); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(fx + 2, fy + 5, 11, 2);
+      } else icon(g, x, y, n[6], col, n[4]);
       var label = n[1], fs = n[6] === 'k' || n[4] >= 4 ? 14 : 12;
       g.font = 'bold ' + fs + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
       var tw = g.measureText(label).width + 8;

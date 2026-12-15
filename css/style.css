@@ -435,3 +435,4 @@ body.wide main { max-width: 1480px; }
 .wmap canvas { image-rendering: auto; }
 .wmap canvas { max-width: none; aspect-ratio: 1000 / 800; border: 3px solid #5a4030; background: #2e5a7a; }
 .wlog p.good { color: #a8e898; } .wlog p.bad { color: #ff9a80; } .wlog p.big { color: #ffd870; }
+.credits { font-size: 12px; opacity: 0.6; text-align: center; margin-top: 16px; } .credits a { color: inherit; }

@@ -580,14 +580,15 @@
     }
     var set = this.sprites[u.side][u.type];
     var img = (u.flashT > 0 || u.dead) ? set.flash[frame] : set.frames[frame];
+    var ox = (img.width - T) / 2, oy = img.height - T;   // 大於一格的圖 (開源美術 24x24)：置中、腳對齊格子底部
     if (u.facing < 0) {
       g.save();
       g.translate(x + T, y);
       g.scale(-1, 1);
-      g.drawImage(img, 0, 0);
+      g.drawImage(img, -ox, -oy);
       g.restore();
     } else {
-      g.drawImage(img, x, y);
+      g.drawImage(img, x - ox, y - oy);
     }
 
     g.globalAlpha = 1;

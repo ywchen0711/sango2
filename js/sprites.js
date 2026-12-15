@@ -513,6 +513,28 @@
     return c;
   }
 
+  // ---- 開源美術：img/units.png 由 tools/build_units.py 從 CC0 的 Ninja Adventure 素材包 (pixel-boy) 合成 ----
+  // 每種兵一列，每格 24x24：[藍軍走路 0、藍軍走路 1、紅軍走路 0、紅軍走路 1]，腳在第 23 列
+  var ART_TYPES = ['spear', 'archer', 'cavalry', 'general', 'rattan', 'sorcerer', 'assassin'];
+  var ART = new Image(), artWaiting = [];
+  ART.onload = function () { artWaiting.forEach(applyArt); artWaiting = []; };
+  ART.src = 'img/units.png?v=1';
+  function artCell(col, row, white) {
+    var c = document.createElement('canvas'); c.width = c.height = 24;
+    var g = c.getContext('2d'); g.drawImage(ART, col * 24, row * 24, 24, 24, 0, 0, 24, 24);
+    if (white) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, 24, 24); }
+    return c;
+  }
+  function applyArt(out) {
+    ART_TYPES.forEach(function (type, row) {
+      for (var side = 0; side < 2; side++) {
+        var set = out[side][type]; if (!set) continue;
+        set.frames = [artCell(side * 2, row), artCell(side * 2 + 1, row)];
+        set.flash = [artCell(side * 2, row, true), artCell(side * 2 + 1, row, true)];
+      }
+    });
+  }
+
   // 回傳 sprites[side][type] = { frames: [canvas...], flash: [canvas...] }
   S.buildSprites = function () {
     var out = [{}, {}];
@@ -526,6 +548,7 @@
         };
       }
     }
+    if (ART.complete && ART.naturalWidth) applyArt(out); else artWaiting.push(out);
     return out;
   };
 

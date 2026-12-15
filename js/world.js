@@ -118,6 +118,40 @@
   var ADJ = NODES.map(function () { return []; });
   LINKS.forEach(function (l) { var a = BYID[l[0]], b = BYID[l[1]]; ADJ[a].push(b); ADJ[b].push(a); });
 
+  // ---- 野外討伐點：可以重複討伐 (不會佔領)，打完過幾個月又會聚集。[id, 名字, 經度, 緯度, 種類, 鄰近的城] ----
+  var CAMP_KINDS = {
+    bandit: { name: '山賊', boss: '山賊頭目', units: ['spear', 'spear', 'archer', 'assassin', 'cavalry', 'spear'] },
+    yellow: { name: '黃巾餘黨', boss: '黃巾渠帥', units: ['sorcerer', 'spear', 'spear', 'archer', 'sorcerer'] },
+    nanman: { name: '蠻族', boss: '蠻王', units: ['rattan', 'rattan', 'spear', 'elephant', 'archer'] },
+    raider: { name: '馬賊', boss: '馬賊首領', units: ['cavalry', 'cavalry', 'archer', 'cavalry', 'spear'] },
+    pirate: { name: '水賊', boss: '水賊頭目', units: ['archer', 'assassin', 'spear', 'archer', 'spear'] }
+  };
+  var CAMPS = [
+    ['heishan', '黑山賊寨', 113.7, 38.7, 'bandit', ['zhuo', 'jinyang', 'ye']],
+    ['wuhuan', '烏桓營地', 119.6, 41.3, 'raider', ['beiping', 'xiangping']],
+    ['taishan', '泰山賊寨', 117.2, 36.0, 'bandit', ['pingyuan', 'beihai', 'xiapi']],
+    ['baibo', '白波賊寨', 111.3, 36.2, 'bandit', ['jinyang', 'luoyang', 'tongguan']],
+    ['yingchuan', '潁川黃巾', 113.2, 34.0, 'yellow', ['xuchang', 'luoyang', 'chenliu', 'wan']],
+    ['runanyt', '汝南黃巾', 115.4, 32.2, 'yellow', ['runan', 'shouchun']],
+    ['qiang', '羌族部落', 101.6, 35.2, 'raider', ['jincheng', 'tianshui', 'wuwei']],
+    ['qinling', '秦嶺山寨', 108.4, 33.55, 'bandit', ['changan', 'hanzhong', 'tianshui']],
+    ['bashan', '巴山賊寨', 108.0, 31.6, 'bandit', ['jiangzhou', 'yongan', 'shangyong', 'hanzhong']],
+    ['nanzhong', '南中蠻寨', 101.9, 27.6, 'nanman', ['jianning', 'chengdu', 'yongchang']],
+    ['wulingman', '五溪蠻', 110.0, 27.9, 'nanman', ['wuling', 'lingling', 'jiangling']],
+    ['jinfan', '錦帆水寨', 115.3, 30.0, 'pirate', ['jiangxia', 'chaisang', 'lujiang']],
+    ['shanyue', '山越', 118.4, 29.2, 'bandit', ['chaisang', 'kuaiji', 'jianye']],
+    ['donghai', '東海海賊', 119.9, 34.4, 'pirate', ['xiapi', 'jianye']],
+    ['nanhaiz', '南海海賊', 116.3, 23.5, 'pirate', ['nanhai', 'guiyang']],
+    ['jiaozhou', '交州蠻寨', 108.6, 22.6, 'nanman', ['jiaozhi', 'nanhai']]
+  ];
+  CAMPS.forEach(function (c) { c[5] = c[5].map(function (id) { return BYID[id]; }); });
+  var CAMP0 = 1000;                          // 地圖上的點：城 0..45，討伐點 1000 + k
+
+  // 固定種子的亂數：同一個月看到的敵軍編成，就是實際打到的
+  function seeded(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  var BOSS_SUR = ['張', '王', '李', '趙', '劉', '陳', '楊', '黃', '孫', '周', '吳', '徐', '馬', '胡', '郭', '何', '高', '林', '羅', '鄭'];
+  var BOSS_GIV = ['虎', '豹', '彪', '雄', '霸', '狼', '蛟', '鷹', '熊', '梟', '鐵牛', '黑塔', '赤眉', '大眼', '獨眼', '飛燕', '白騎', '左髭', '青牛', '雷公'];
+
   // ======================= 天下的狀態 =======================
   function create(diff) {
     return {
@@ -127,8 +161,34 @@
       chief: NODES.map(function (n) { return n[7] || null; }),
       taken: NODES.map(function (n) { return n[5] === 'player'; }),   // 曾經攻下 (首次獎勵只拿一次)
       fallen: {},                                                      // 被打敗收服 / 戰死的武將
-      threat: null, log: [{ turn: 0, text: '群雄割據，天下大亂。你在涿郡舉兵！' }]
+      threat: null, log: [{ turn: 0, text: '群雄割據，天下大亂。你在涿郡舉兵！' }],
+      camps: CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; })
     };
+  }
+  function fix(w) { if (!w.camps) w.camps = CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; }); return w; }
+  function campOpen(w, k) { return w.camps[k].until <= w.turn; }
+  function campNear(w, k) { return CAMPS[k][5].indexOf(w.at) >= 0; }
+  function campTier(k) { var t = 0; CAMPS[k][5].forEach(function (i) { t += NODES[i][4]; }); return Math.max(1, Math.round(t / CAMPS[k][5].length)); }
+  // 討伐點的敵軍：等級比附近的城低一點，獎勵是城的六成，最近剛打過的話再打折
+  function campStage(w, k) {
+    fix(w);
+    var c = CAMPS[k], kind = CAMP_KINDS[c[4]], tier = campTier(k), own = owned(w), rng = seeded(k * 7919 + w.turn * 131 + 5);
+    var lv = Math.max(0, Math.round(tier * 1.3 - 2.1 + own * 0.2 + w.turn * 0.02));
+    var count = Math.min(9, 3 + tier + Math.floor(own / 7)), units = [];
+    for (var i = 0; i < count; i++) units.push(kind.units[i < kind.units.length ? i : (rng() * kind.units.length) | 0]);
+    var base = 46 + tier * 7 + own * 0.6, st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
+    var heat = Math.max(0.4, 1 - 0.2 * w.camps[k].heat);
+    return {
+      title: c[1] + '討伐戰',
+      general: { name: kind.boss + ' ' + BOSS_SUR[(rng() * BOSS_SUR.length) | 0] + BOSS_GIV[(rng() * BOSS_GIV.length) | 0], hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
+      units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
+      gold: Math.round((40 + 25 * tier + 4 * own) * heat), exp: Math.round((70 + 40 * tier + 7 * own) * heat), heat: heat,
+      drops: null, camp: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1))
+    };
+  }
+  function campCleared(w, k) {
+    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 3;
+    say(w, '討伐了' + CAMPS[k][1] + '！', 'good');
   }
   function owned(w) { return w.owner.filter(function (o) { return o === 'player'; }).length; }
   function alive(w, f) { return w.owner.indexOf(f) >= 0; }
@@ -156,7 +216,7 @@
     var o = defender(w, i, f);
     var lv = Math.max(0, Math.round(tier * 1.3 - 1.6 + own * 0.2 + w.turn * 0.02));
     var count = Math.min(9, 3 + tier + Math.floor(own / 7));
-    var rng = S.random, units = [];
+    var rng = seeded(i * 7919 + w.turn * 131 + (defend ? 17 : 0)), units = [];
     var kinds = (fac.kinds || ['spear']).concat(['spear', 'archer', 'cavalry']);
     for (var k = 0; k < count; k++) units.push(k < 2 ? 'spear' : kinds[(rng() * kinds.length) | 0]);
     if (own >= 6 && tier >= 3 && units.indexOf('assassin') < 0 && rng() < 0.5) units[units.length - 1] = 'assassin';
@@ -189,7 +249,8 @@
   // 過一個月：收稅、諸侯互相攻伐、敵軍來犯
   function tick(w) {
     var R = S.random, out = { gold: 0, lost: null, news: [] };
-    w.turn++;
+    w.turn++; fix(w);
+    w.camps.forEach(function (c) { c.heat = Math.max(0, c.heat - 0.5); });
     w.owner.forEach(function (o, i) { if (o === 'player') out.gold += 4 + NODES[i][4] * 4; });
     // 來犯的敵軍：期限到了還沒迎戰，那座城就失守
     if (w.threat) {
@@ -271,7 +332,7 @@
 
   // ---- 開源美術：img/worldmap.png (真實地形：AWS Terrain Tiles 高程、Natural Earth 河湖；山和樹來自 CC0 的 Ninja Adventure 素材包)
   //      img/mapicons.png (城池圖示，同一素材包)；都由 tools/build_map.py 產生。圖還沒載入時先畫程式生成的地圖
-  var MAPIMG = new Image(), ICONS = new Image();
+  var MAPIMG = typeof Image !== 'undefined' ? new Image() : {}, ICONS = typeof Image !== 'undefined' ? new Image() : {};   // Node (模擬工具) 沒有 Image
   MAPIMG.onload = function () { base = null; tintCache = null; };
   MAPIMG.src = 'img/worldmap.png?v=1'; ICONS.src = 'img/mapicons.png?v=1';
   var ICON_RECT = { village: [0, 16, 16, 16], town: [16, 0, 16, 32], capital: [32, 16, 32, 16], pass: [64, 0, 16, 32] };
@@ -419,8 +480,23 @@
       g.beginPath(); g.moveTo(px(a[2]), py(a[3])); g.lineTo(px(b[2]), py(b[3])); g.stroke();
     });
     g.setLineDash([]);
-    // 城池
+    // 野外討伐點：帳篷
+    fix(w);
     g.textAlign = 'center';
+    CAMPS.forEach(function (c, k) {
+      var x = px(c[2]), y = py(c[3]), open = campOpen(w, k), near = campNear(w, k);
+      g.globalAlpha = open ? 1 : 0.45;
+      if (ui.sel === CAMP0 + k) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 16 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
+      if (near && open) { g.strokeStyle = 'rgba(255,170,60,0.95)'; g.lineWidth = 2; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y - 4, 13, 0, 6.283); g.stroke(); g.setLineDash([]); }
+      if (ICONS.complete && ICONS.naturalWidth) g.drawImage(ICONS, 80, 16, 16, 16, x - 10, y - 14, 20, 20);
+      else { g.fillStyle = '#a07040'; g.beginPath(); g.moveTo(x - 8, y + 4); g.lineTo(x, y - 10); g.lineTo(x + 8, y + 4); g.fill(); }
+      g.font = '11px "Microsoft JhengHei", sans-serif';
+      var tw = g.measureText(c[1]).width + 6;
+      g.fillStyle = 'rgba(60,30,10,0.7)'; g.fillRect(x - tw / 2, y + 7, tw, 14);
+      g.fillStyle = open ? '#ffd8a0' : '#b0a090'; g.fillText(c[1], x, y + 18);
+      g.globalAlpha = 1;
+    });
+    // 城池
     NODES.forEach(function (n, i) {
       var x = px(n[2]), y = py(n[3]), f = w.owner[i], col = F[f].color;
       var near = ADJ[w.at].indexOf(i) >= 0;
@@ -457,12 +533,14 @@
   function at(w, x, y) {
     var best = -1, bd = 24 * 24;
     NODES.forEach(function (n, i) { var dx = x - px(n[2]), dy = y - (py(n[3]) - 2); if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; } });
+    CAMPS.forEach(function (c, k) { var dx = x - px(c[2]), dy = y - (py(c[3]) - 2); if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = CAMP0 + k; } });
     return best;
   }
 
   S.FACTIONS = F;
   S.World = {
-    W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F,
+    W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F, CAMPS: CAMPS, CAMP_KINDS: CAMP_KINDS, CAMP0: CAMP0,
+    fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
     monthText: monthText, draw: draw, at: at,
     node: function (i) { var n = NODES[i]; return { id: n[0], name: n[1], tier: n[4], kind: n[6], x: px(n[2]), y: py(n[3]) }; }

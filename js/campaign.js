@@ -83,6 +83,7 @@
       profile.exp = Number(profile.exp) || 0;
       profile.cleared = Math.min(S.STAGES.length, Number(profile.cleared) || 0);
       if (!profile.world) profile.world = S.World.create(profile.difficulty || 'normal');
+      S.World.fix(profile.world);
       profile.unified = profile.unified || {};
       updateCap();
       profile.clearedBy = Object.assign({ normal: profile.cleared, nightmare: 0, hell: 0 }, profile.clearedBy);
@@ -204,7 +205,7 @@
       };
       restock();
       stageIdx = 0;
-      campMsg = name + ' 在涿郡舉兵！點地圖上相鄰的城（紅色虛線圈）出兵攻打，一城一城打下天下';
+      campMsg = name + ' 在涿郡舉兵！點相鄰的城（紅色虛線圈）出兵攻打；覺得打不過，就先去討伐附近的賊寨（帳篷）練功';
       updateCap();
       save();
       renderCamp();
@@ -697,7 +698,7 @@
     var diffs = S.DIFFICULTY_KEYS.filter(function (k) { return diffUnlocked(k); });
     return '<div class="world">' +
       '<div class="wmap"><canvas id="wmap" width="' + W.W + '" height="' + W.H + '"></canvas>' +
-        '<p class="hint">點地圖上的城看情報；紅色虛線圈是相鄰的敵城，可以出兵。沿著道路一城一城推進，每次行軍或作戰都會過一個月。</p></div>' +
+        '<p class="hint">點地圖上的城看情報；紅色虛線圈是相鄰的敵城，可以出兵。橘色虛線圈的帳篷是野外討伐點，可以反覆來練功、撿裝備。每次行軍或作戰都會過一個月。</p></div>' +
       '<div class="wside" id="wside">' + sidePanel() + '</div></div>' +
       (diffs.length > 1 ? '<div class="diffs">' + diffs.map(function (k) {
         var dd = S.DIFFICULTIES[k];
@@ -716,6 +717,7 @@
         (w.at === t.node ? '敵軍已兵臨城下' : '還有 ' + t.left + ' 個月，趕到' + tn.name + '迎戰，否則會失守') +
         (w.at === t.node ? '<br><button class="primary" data-act="defend" data-node="' + t.node + '">⚔ 迎戰</button>' : '') + '</div>';
     }
+    if (i >= W.CAMP0) return h + campPanel(i - W.CAMP0) + factionsAndLog();
     if (i < 0) i = w.at;
     var n = W.node(i), f = w.owner[i], adj = W.ADJ[w.at].indexOf(i) >= 0, here = i === w.at;
     h += '<div class="wbox"><h3>' + n.name + ' <small>' + { c: '城', k: '首都', p: '關隘' }[n.kind] + ' ' + stars(n.tier) + '</small></h3>' +
@@ -730,6 +732,7 @@
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
           return '<span class="q-' + dr.quality + '">' + S.QUALITIES[dr.quality].name + '裝備</span>';
         }).join('、') : '') + '</p>';
+      if (adj) h += oddsBox(st, 'n' + i);
       h += adj ? '<div class="go-btns"><button class="primary big" data-act="attack" data-node="' + i + '">⚔ 出兵攻打</button>' +
         '<button class="primary big explore" data-act="explore" data-node="' + i + '" title="在大地圖上繞路進攻：擊破敵營、開寶箱，最後打倒守將">🗺 迂迴探索</button></div>' +
         '<small class="muted">探索：獎勵 ×' + S.EXPLORE.REWARD_MULT + '，途中撿到的裝備都能帶走</small>'
@@ -740,6 +743,23 @@
       h += '<button class="primary" data-act="march" data-node="' + i + '">🚶 行軍到' + n.name + '（一個月）</button>';
     } else h += '<p class="muted">我軍的城。要沿著道路行軍過去</p>';
     h += '</div>';
+    return h + factionsAndLog();
+  }
+  // 野外討伐點的情報
+  function campPanel(k) {
+    var w = world(), c = W.CAMPS[k], kind = W.CAMP_KINDS[c[4]], st = W.campStage(w, k), open = W.campOpen(w, k), near = W.campNear(w, k), h;
+    h = '<div class="wbox"><h3>⛺ ' + c[1] + ' <small>' + kind.name + ' ' + stars(W.campTier(k)) + '</small></h3>' +
+      '<p class="muted small">野外的討伐點：打贏不會佔領，可以反覆來練功、撿裝備。附近的城：' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '</p>';
+    if (!open) return h + '<p>已經討伐過了，大約 ' + (w.camps[k].until - w.turn) + ' 個月後又會聚集。</p></div>';
+    h += '<p>首領 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (q) { return S.STAT_NAMES[q] + st.general[q]; }).join(' ') + '）<br>' +
+      '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (q) { var n = st.units.filter(function (u) { return u === q; }).length; return n ? unitName(q) + '×' + n : ''; }).filter(Boolean).join(' ') +
+      '　Lv' + st.lv.spear + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗＋隨機裝備' +
+      (st.heat < 1 ? '<br><small class="muted">最近剛討伐過，獎勵 ×' + st.heat.toFixed(1) + '（每過一個月回復一些）</small>' : '') + '</p>';
+    if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能出兵</p></div>';
+    return h + oddsBox(st, 'c' + k) + '<div class="go-btns"><button class="primary big" data-act="hunt" data-node="' + (W.CAMP0 + k) + '">⚔ 討伐</button></div></div>';
+  }
+  function factionsAndLog() {
+    var w = world(), h = '';
     // 各路諸侯
     var count = {};
     w.owner.forEach(function (o) { count[o] = (count[o] || 0) + 1; });
@@ -750,6 +770,37 @@
       return '<p class="' + l.kind + '"><small>' + W.monthText(l.turn) + '</small> ' + esc(l.text) + '</p>';
     }).join('') + '</div>';
     return h;
+  }
+
+  // ======================= 戰力評估：電腦代打雙方模擬 16 場 =======================
+  var oddsCache = {}, oddsJob = null, SIMS = 16;
+  function armyKey() { return JSON.stringify([playerArmy(), C.MAX_UNITS, diffKey()]); }
+  function oddsBox(st, id) {
+    var key = id + '|' + world().turn + '|' + armyKey(), hit = oddsCache[key];
+    setTimeout(function () { runOdds(st, key); }, 0);
+    return '<div class="odds" id="odds">' + (hit != null ? oddsHtml(hit) : '⚖ 戰力評估：推演中…') + '</div>';
+  }
+  function oddsHtml(p) {
+    var pc = Math.round(p * 100), cls = p >= 0.75 ? 'g' : p >= 0.45 ? 'y' : p >= 0.25 ? 'o' : 'r';
+    var word = p >= 0.75 ? '穩操勝券' : p >= 0.45 ? '勢均力敵' : p >= 0.25 ? '一場苦戰' : '建議先練功、換裝備';
+    return '<span class="odds-' + cls + '">⚖ 戰力評估：勝率約 ' + pc + '%・' + word + '</span><br><small class="muted">由電腦代打雙方推演 ' + SIMS + ' 場；親自指揮、善用計策通常會更好</small>';
+  }
+  function runOdds(st, key) {
+    if (oddsCache[key] != null) return;
+    if (oddsJob) oddsJob.cancel = true;
+    var job = oddsJob = { cancel: false }, wins = 0, done = 0;
+    var mine = playerArmy(), lv = [playerLevels(), S.stageLevels(st, diffKey())], ilvl = stageIlvl(st.scale);
+    (function chunk() {
+      if (job.cancel) return;
+      for (var k = 0; k < 4 && done < SIMS; k++, done++) {
+        var b = new S.Battle([mine, enemyArmy(st)], { levels: lv, control: [false, false], autoTactics: [true, false], eliteChance: D().elite, ilvl: ilvl });
+        var guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
+        if (b.winner === 0) wins++;
+      }
+      if (done < SIMS) { setTimeout(chunk, 0); return; }
+      oddsCache[key] = wins / SIMS; oddsJob = null;
+      var el = document.getElementById('odds'); if (el) el.innerHTML = oddsHtml(wins / SIMS);
+    })();
   }
   function refreshSide() { var el = document.getElementById('wside'); if (el) el.innerHTML = sidePanel(); }
 
@@ -803,6 +854,12 @@
     if (act === 'attack' || act === 'explore') {
       if (W.ADJ[w.at].indexOf(i) < 0 || w.owner[i] === 'player') return;
       fight(W.stage(w, i), act === 'explore');
+      return;
+    }
+    if (act === 'hunt') {
+      var k = i - W.CAMP0;
+      if (k < 0 || !W.campOpen(w, k) || !W.campNear(w, k)) return;
+      fight(W.campStage(w, k), false);
       return;
     }
     if (act === 'defend' && w.threat && w.threat.node === i && w.at === i) {
@@ -881,7 +938,7 @@
   S.game.onOver = function (winner) {
     if (!profile || view !== 'battle' || !cur) return;
     S.game.stop();                // 收起暫停 / 撤退與計策列，戰場停在結束畫面
-    var st = cur, w = world(), node = W.node(st.node), defend = /保衛戰$/.test(st.title);
+    var st = cur, w = world(), camp = st.camp != null, node = camp ? { name: W.CAMPS[st.camp][1] } : W.node(st.node), defend = /保衛戰$/.test(st.title);
     var win = winner === 0;
     var gold = 0, exp, note;
     var mult = (exploring ? S.EXPLORE.REWARD_MULT : 1) * D().reward;
@@ -892,7 +949,8 @@
       exp = Math.round(st.exp * mult * (1 + expBonus));
       note = (exploring ? S.t('探索 ×') + S.EXPLORE.REWARD_MULT : '') + (D().reward > 1 ? ' ' + D().name + ' ×' + D().reward : '') + (expBonus ? S.t('・經驗壇 +') + Math.round(expBonus * 100) + '%' : '');
       profile.stats.wins++;
-      if (defend) { w.threat = null; W.say(w, '擊退了' + facName(st.faction) + '軍，守住' + node.name + '！', 'good'); lines.push('守住了' + node.name + '！'); }
+      if (camp) { W.campCleared(w, st.camp); lines.push('討伐了' + node.name + '！賊眾四散，幾個月後才會再聚集'); }
+      else if (defend) { w.threat = null; W.say(w, '擊退了' + facName(st.faction) + '軍，守住' + node.name + '！', 'good'); lines.push('守住了' + node.name + '！'); }
       else {
         var o = W.defender(w, st.node);
         cap = W.capture(w, st.node);
@@ -907,7 +965,7 @@
       profile.stats.losses++;
       if (defend && w.threat) { var t = w.threat; w.threat = null; w.owner[t.node] = t.f; W.say(w, node.name + '被' + facName(t.f) + '軍攻陷了…', 'bad'); lines.push(node.name + '失守了…');
         var back = W.ADJ[t.node].filter(function (j) { return w.owner[j] === 'player'; })[0]; if (back != null) { w.at = w.from = back; lines.push('我軍退守' + W.node(back).name); } }
-      else lines.push('攻勢受挫，退回' + W.node(w.at).name + '重整');
+      else lines.push(camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
     }
     profile.gold += gold;
     profile.exp += exp;
@@ -930,7 +988,7 @@
     show('result');
     resultEl.innerHTML =
       '<h2 class="' + (win ? 'win' : 'lose') + '">' + (unified ? '🏆 天下統一！' : win ? S.t('勝利！') : winner < 0 ? S.t('平手') : S.t('敗北…')) + '</h2>' +
-      '<p>' + st.title + S.t('　vs ') + st.general.name + '（' + facName(st.faction) + '）</p>' +
+      '<p>' + st.title + S.t('　vs ') + st.general.name + (st.faction ? '（' + facName(st.faction) + '）' : '') + '</p>' +
       '<p class="reward">' + (gold ? '💰 +' + gold + S.t(' 金　') : '') + '⭐ +' + exp + S.t(' 經驗') + (note ? ' <small>（' + note + '）</small>' : '') + '</p>' +
       '<p>' + lines.join('<br>') + '</p>' +
       (joinedOfficer ? '<p class="newcomer">🤝 ' + st.general.name + ' 投降了，成為你麾下的 <span class="sname q-rare">' + esc(S.soldierFullName(joinedOfficer)) + '</span>（' + className(joinedOfficer) + '）' + (joinedOfficer.active ? '，加入出戰' : '，在營舍待命') + '</p>' : '') +

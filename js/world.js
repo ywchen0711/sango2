@@ -1,0 +1,441 @@
+/*
+ * 霸王之路2 — 天下大地圖
+ *   中國大陸上的城池與關隘 (依經緯度擺放)、各路諸侯、道路；你的軍隊一城一城打過去
+ *   S.World.create(diff)      新的天下 (存進 profile.world)
+ *   S.World.stage(w, id, ...) 攻打某座城時的敵軍 (給戰鬥引擎用，格式同原本的關卡)
+ *   S.World.tick(w)           過一個月：收稅、諸侯互相攻伐、敵軍來犯
+ *   S.World.draw(cv, w, ui)   畫地圖；S.World.at(w, x, y) 點到哪座城
+ */
+(function (S) {
+  'use strict';
+
+  var MW = 1000, MH = 800;                       // 地圖座標
+  function px(lon) { return (lon - 97) * 34; }
+  function py(lat) { return (43 - lat) * 33; }
+
+  // ---- 諸侯：君主 + 部將 [名字, 體力, 武力, 智力, 統率, 鬍子] ----
+  // kinds：這一路軍隊常帶的特殊兵種
+  var F = {
+    player:  { name: '義軍', color: '#f0d848', officers: [] },
+    dong:    { name: '董卓', color: '#7a4aa0', kinds: ['cavalry', 'assassin'],
+               officers: [['董卓', 80, 86, 50, 78, '#202020'], ['李傕', 78, 76, 30, 60, '#302010'], ['郭汜', 76, 74, 28, 58, '#302018'], ['華雄', 80, 86, 35, 60, '#282018'], ['徐榮', 76, 78, 55, 72, null], ['張濟', 70, 72, 40, 62, '#403020'], ['牛輔', 72, 70, 30, 56, '#302010']] },
+    yuan:    { name: '袁紹', color: '#c47838', kinds: ['cavalry', 'archer'],
+               officers: [['袁紹', 80, 70, 72, 82, '#302820'], ['顏良', 85, 92, 35, 66, '#302010'], ['文醜', 85, 90, 30, 70, '#201810'], ['張郃', 85, 88, 60, 80, null], ['高覽', 80, 82, 40, 68, '#403020'], ['麴義', 78, 80, 50, 76, '#302010'], ['田豐', 55, 30, 92, 70, '#c8c8c8']] },
+    cao:     { name: '曹操', color: '#3a62b8', kinds: ['cavalry', 'spear'],
+               officers: [['曹操', 82, 72, 92, 96, '#282018'], ['夏侯惇', 90, 90, 58, 86, '#181818'], ['夏侯淵', 85, 88, 55, 82, '#282018'], ['曹仁', 85, 84, 62, 88, '#302010'], ['典韋', 95, 96, 30, 60, '#201810'], ['李典', 75, 76, 72, 78, null], ['樂進', 80, 84, 50, 74, '#302010']] },
+    zan:     { name: '公孫瓚', color: '#d8d8e0', kinds: ['cavalry', 'cavalry'],
+               officers: [['公孫瓚', 82, 84, 58, 80, '#403020'], ['嚴綱', 70, 72, 40, 60, '#302010'], ['田楷', 68, 66, 50, 60, null], ['單經', 66, 68, 36, 56, '#302010']] },
+    du:      { name: '公孫度', color: '#4a9a9a', kinds: ['cavalry', 'archer'],
+               officers: [['公孫度', 75, 70, 68, 74, '#302820'], ['柳毅', 65, 64, 50, 58, null], ['陽儀', 64, 62, 52, 56, '#403020']] },
+    kong:    { name: '孔融', color: '#90b8d8', kinds: ['archer'],
+               officers: [['孔融', 55, 40, 88, 55, '#c8c8c8'], ['武安國', 78, 82, 30, 56, '#201810'], ['太史慈', 92, 94, 66, 82, null]] },
+    yellow:  { name: '黃巾', color: '#a8a030', kinds: ['sorcerer', 'sorcerer', 'spear'],
+               officers: [['張燕', 78, 80, 52, 70, '#302010'], ['波才', 70, 72, 48, 60, '#403020'], ['何儀', 68, 70, 30, 52, '#302010'], ['管亥', 80, 84, 25, 55, '#201810'], ['裴元紹', 66, 68, 28, 48, null]] },
+    ma:      { name: '馬騰', color: '#8a6a50', kinds: ['cavalry', 'cavalry', 'cavalry'],
+               officers: [['馬騰', 84, 86, 50, 82, '#302010'], ['馬超', 95, 97, 45, 80, null], ['韓遂', 76, 74, 70, 78, '#c8c8c8'], ['龐德', 88, 92, 60, 78, '#201810'], ['閻行', 80, 86, 50, 66, '#302010']] },
+    lu:      { name: '張魯', color: '#8aa860', kinds: ['sorcerer', 'archer'],
+               officers: [['張魯', 65, 50, 78, 70, '#403020'], ['楊昂', 70, 72, 40, 60, '#302010'], ['楊任', 72, 74, 48, 64, null], ['張衛', 70, 72, 42, 60, '#302010']] },
+    zhang:   { name: '劉璋', color: '#4aa888', kinds: ['archer', 'spear'],
+               officers: [['劉璋', 60, 40, 60, 55, null], ['張任', 85, 86, 72, 84, '#201810'], ['嚴顏', 84, 84, 66, 80, '#c8c8c8'], ['冷苞', 72, 74, 40, 60, '#302010'], ['吳懿', 76, 72, 64, 74, '#302010'], ['李嚴', 78, 76, 74, 78, null]] },
+    meng:    { name: '孟獲', color: '#9a6030', kinds: ['elephant', 'rattan', 'rattan'],
+               officers: [['孟獲', 90, 88, 40, 70, '#201810'], ['祝融', 84, 86, 40, 62, null], ['兀突骨', 96, 90, 10, 60, '#302010'], ['木鹿大王', 80, 78, 60, 64, '#c8c8c8'], ['孟優', 74, 70, 40, 52, '#302010']] },
+    shu:     { name: '袁術', color: '#c04a88', kinds: ['spear', 'archer'],
+               officers: [['袁術', 68, 60, 62, 64, '#302820'], ['紀靈', 75, 82, 42, 70, null], ['張勳', 68, 66, 46, 62, '#302010'], ['橋蕤', 70, 68, 40, 60, '#403020'], ['雷薄', 68, 70, 34, 56, '#302010']] },
+    tao:     { name: '陶謙', color: '#7a90c0', kinds: ['spear'],
+               officers: [['陶謙', 60, 40, 64, 60, '#c8c8c8'], ['臧霸', 82, 84, 50, 76, '#201810'], ['曹豹', 68, 64, 30, 50, '#302010']] },
+    biao:    { name: '劉表', color: '#3a9a5a', kinds: ['archer', 'archer', 'spear'],
+               officers: [['劉表', 65, 46, 74, 70, '#c8c8c8'], ['蔡瑁', 72, 68, 70, 78, '#302010'], ['文聘', 84, 84, 62, 82, null], ['黃祖', 70, 66, 48, 68, '#403020'], ['黃忠', 90, 94, 60, 82, '#d8d8d8'], ['魏延', 86, 90, 60, 78, '#201810'], ['劉磐', 78, 80, 40, 64, null], ['邢道榮', 76, 78, 20, 50, '#302010']] },
+    sun:     { name: '孫堅', color: '#d04030', kinds: ['spear', 'archer'],
+               officers: [['孫堅', 88, 90, 74, 90, '#403020'], ['程普', 80, 80, 70, 82, '#c8c8c8'], ['黃蓋', 82, 82, 64, 80, '#302010'], ['韓當', 80, 82, 50, 76, '#201810'], ['祖茂', 74, 76, 40, 62, null]] },
+    yao:     { name: '劉繇', color: '#8a7ab0', kinds: ['archer', 'spear'],
+               officers: [['劉繇', 62, 50, 64, 60, null], ['嚴白虎', 72, 74, 30, 58, '#201810'], ['王朗', 60, 40, 76, 62, '#c8c8c8'], ['笮融', 62, 60, 48, 50, '#302010'], ['張英', 70, 72, 40, 58, '#302010']] },
+    xie:     { name: '士燮', color: '#50a8b0', kinds: ['rattan', 'archer'],
+               officers: [['士燮', 66, 50, 80, 72, '#c8c8c8'], ['士壹', 64, 60, 62, 62, null], ['士徽', 68, 66, 46, 58, '#302010']] }
+  };
+
+  // ---- 城池與關隘：[id, 名字, 經度, 緯度, 等級 1-5, 開局的主人, 種類 (c 城 / p 關 / k 首都), 指定守將, 首次攻下的寶物] ----
+  var NODES = [
+    ['xiangping', '襄平', 123.2, 41.3, 2, 'du', 'k'],
+    ['beiping', '北平', 116.9, 40.6, 2, 'zan', 'k'],
+    ['zhuo', '涿郡', 115.97, 39.5, 1, 'player', 'k'],
+    ['nanpi', '南皮', 116.7, 38.0, 2, 'yuan', 'c'],
+    ['jinyang', '晉陽', 112.5, 37.9, 2, 'yellow', 'k'],
+    ['ye', '鄴', 114.3, 36.3, 4, 'yuan', 'k', null, [{ quality: 'rare' }]],
+    ['pingyuan', '平原', 116.3, 37.05, 1, 'yuan', 'c'],
+    ['beihai', '北海', 118.8, 36.7, 2, 'kong', 'k', '太史慈'],
+    ['puyang', '濮陽', 115.3, 35.85, 2, 'cao', 'c'],
+    ['chenliu', '陳留', 114.9, 34.65, 3, 'cao', 'k', null, [{ unique: 'qinggang' }]],
+    ['hulao', '虎牢關', 113.45, 35.3, 4, 'dong', 'p', '呂布', [{ set: 'halberd' }, { set: 'redHare' }]],
+    ['luoyang', '洛陽', 112.4, 34.6, 5, 'dong', 'c', null, [{ unique: 'warDrum' }]],
+    ['tongguan', '潼關', 110.3, 34.55, 3, 'dong', 'p'],
+    ['changan', '長安', 108.9, 34.3, 5, 'dong', 'k', null, [{ quality: 'rare' }]],
+    ['tianshui', '天水', 105.7, 34.6, 2, 'ma', 'c'],
+    ['jincheng', '金城', 103.8, 36.1, 2, 'ma', 'c'],
+    ['wuwei', '武威', 102.6, 37.9, 3, 'ma', 'k', '馬超'],
+    ['hanzhong', '漢中', 107.0, 33.1, 3, 'lu', 'k'],
+    ['jiange', '劍閣', 105.5, 32.1, 3, 'zhang', 'p'],
+    ['chengdu', '成都', 104.1, 30.7, 4, 'zhang', 'k', null, [{ quality: 'rare' }]],
+    ['jiangzhou', '江州', 106.5, 29.6, 2, 'zhang', 'c', '嚴顏'],
+    ['yongan', '永安', 109.5, 31.0, 2, 'zhang', 'p'],
+    ['jianning', '建寧', 103.8, 25.5, 3, 'meng', 'k', null, [{ quality: 'rare' }]],
+    ['yongchang', '永昌', 99.2, 25.1, 2, 'meng', 'c'],
+    ['xuchang', '許昌', 114.0, 33.85, 2, 'yellow', 'c'],
+    ['wan', '宛', 112.3, 33.25, 2, 'shu', 'c'],
+    ['runan', '汝南', 114.6, 32.85, 2, 'shu', 'c'],
+    ['xiapi', '下邳', 118.0, 34.3, 3, 'tao', 'k'],
+    ['shouchun', '壽春', 116.8, 32.6, 4, 'shu', 'k', null, [{ quality: 'rare' }]],
+    ['hefei', '合肥', 117.3, 31.85, 2, 'shu', 'p'],
+    ['xinye', '新野', 112.7, 32.65, 1, 'biao', 'c'],
+    ['xiangyang', '襄陽', 111.9, 31.85, 4, 'biao', 'k', null, [{ unique: 'dilu' }]],
+    ['shangyong', '上庸', 110.2, 32.3, 2, 'biao', 'c'],
+    ['jiangling', '江陵', 112.2, 30.3, 3, 'biao', 'c', null, [{ set: 'dragonBlade' }]],
+    ['jiangxia', '江夏', 114.3, 30.6, 2, 'biao', 'c'],
+    ['wuling', '武陵', 111.7, 29.0, 1, 'biao', 'c'],
+    ['changsha', '長沙', 113.0, 28.2, 3, 'sun', 'k', '黃忠'],
+    ['lingling', '零陵', 111.6, 26.4, 1, 'biao', 'c', '邢道榮'],
+    ['guiyang', '桂陽', 113.0, 25.8, 1, 'sun', 'c'],
+    ['chaisang', '柴桑', 116.0, 29.7, 2, 'sun', 'c'],
+    ['lujiang', '廬江', 116.9, 30.95, 2, 'sun', 'c'],
+    ['jianye', '建業', 118.8, 32.0, 3, 'yao', 'k'],
+    ['wu', '吳', 120.6, 31.3, 2, 'yao', 'c'],
+    ['kuaiji', '會稽', 120.6, 30.0, 2, 'yao', 'c'],
+    ['nanhai', '南海', 113.3, 23.1, 2, 'xie', 'c'],
+    ['jiaozhi', '交趾', 105.8, 21.0, 3, 'xie', 'k']
+  ];
+  // ---- 道路 ----
+  var LINKS = ('xiangping-beiping beiping-zhuo zhuo-nanpi zhuo-jinyang nanpi-pingyuan nanpi-ye jinyang-ye pingyuan-ye pingyuan-beihai ' +
+    'pingyuan-puyang ye-puyang beihai-xiapi puyang-chenliu puyang-xiapi chenliu-hulao chenliu-xuchang chenliu-xiapi hulao-luoyang ' +
+    'jinyang-luoyang luoyang-tongguan luoyang-wan tongguan-changan changan-tianshui changan-hanzhong tianshui-jincheng jincheng-wuwei ' +
+    'tianshui-hanzhong hanzhong-jiange hanzhong-shangyong jiange-chengdu chengdu-jiangzhou chengdu-jianning jiangzhou-yongan jiangzhou-jianning ' +
+    'jianning-yongchang jianning-jiaozhi yongan-jiangling yongan-shangyong xuchang-wan xuchang-runan wan-xinye xinye-xiangyang shangyong-xiangyang ' +
+    'xiangyang-jiangling jiangling-jiangxia jiangling-wuling wuling-changsha wuling-lingling changsha-jiangxia changsha-lingling changsha-guiyang ' +
+    'changsha-chaisang lingling-guiyang guiyang-nanhai nanhai-jiaozhi lingling-jiaozhi runan-shouchun runan-jiangxia xiapi-shouchun shouchun-hefei ' +
+    'hefei-lujiang lujiang-chaisang jiangxia-chaisang chaisang-jianye hefei-jianye xiapi-jianye jianye-wu wu-kuaiji kuaiji-chaisang ' +
+    'xuchang-shouchun').split(' ').map(function (s) { return s.split('-'); });
+
+  var BYID = {};
+  NODES.forEach(function (n, i) { BYID[n[0]] = i; });
+  var ADJ = NODES.map(function () { return []; });
+  LINKS.forEach(function (l) { var a = BYID[l[0]], b = BYID[l[1]]; ADJ[a].push(b); ADJ[b].push(a); });
+
+  // ======================= 天下的狀態 =======================
+  function create(diff) {
+    return {
+      v: 1, diff: diff || 'normal', turn: 0, at: BYID.zhuo, from: BYID.zhuo,
+      owner: NODES.map(function (n) { return n[5]; }),
+      // 每座城的守將：首都是君主，關隘與指定的城有名將，其他輪流派部將
+      chief: NODES.map(function (n) { return n[7] || null; }),
+      taken: NODES.map(function (n) { return n[5] === 'player'; }),   // 曾經攻下 (首次獎勵只拿一次)
+      fallen: {},                                                      // 被打敗收服 / 戰死的武將
+      threat: null, log: [{ turn: 0, text: '群雄割據，天下大亂。你在涿郡舉兵！' }]
+    };
+  }
+  function owned(w) { return w.owner.filter(function (o) { return o === 'player'; }).length; }
+  function alive(w, f) { return w.owner.indexOf(f) >= 0; }
+  function say(w, text, kind) { w.log.push({ turn: w.turn, text: text, kind: kind || '' }); if (w.log.length > 60) w.log.shift(); }
+  function monthText(turn) { var y = 190 + Math.floor(turn / 12); return y + ' 年 ' + (turn % 12 + 1) + ' 月'; }
+
+  // 這座城的守將：指定的名將 → 首都的君主 → 還沒被打敗的部將
+  function defender(w, i, f) {
+    f = f || w.owner[i];
+    var fac = F[f], k, hit = null;
+    if (w.chief[i] && !w.fallen[w.chief[i]]) for (k in F) F[k].officers.forEach(function (o) { if (o[0] === w.chief[i]) hit = o; });
+    if (hit) return hit;
+    var ruler = fac.officers[0];
+    if (ruler && NODES[i][6] === 'k' && NODES[i][5] === f && !w.fallen[ruler[0]]) return ruler;
+    var list = fac.officers.slice(1).filter(function (o) { return !w.fallen[o[0]]; });
+    if (list.length) return list[i % list.length];
+    if (ruler && !w.fallen[ruler[0]]) return ruler;
+    return ['無名校尉', 62, 64, 40, 52, '#302010'];
+  }
+
+  // 攻打 / 守衛某座城時的敵軍 (格式同原本的關卡)
+  function stage(w, i, f, defend) {
+    f = f || w.owner[i];
+    var n = NODES[i], tier = n[4], own = owned(w), fac = F[f];
+    var o = defender(w, i, f);
+    var lv = Math.max(0, Math.round(tier * 1.3 - 1.6 + own * 0.2 + w.turn * 0.02));
+    var count = Math.min(9, 3 + tier + Math.floor(own / 7));
+    var rng = S.random, units = [];
+    var kinds = (fac.kinds || ['spear']).concat(['spear', 'archer', 'cavalry']);
+    for (var k = 0; k < count; k++) units.push(k < 2 ? 'spear' : kinds[(rng() * kinds.length) | 0]);
+    if (own >= 6 && tier >= 3 && units.indexOf('assassin') < 0 && rng() < 0.5) units[units.length - 1] = 'assassin';
+    var isRuler = o[0] === fac.officers[0][0];
+    return {
+      title: defend ? n[1] + '保衛戰' : n[1] + (n[6] === 'p' ? '攻關戰' : '攻城戰'),
+      general: { name: o[0], hp: o[1], war: o[2], int: o[3], lead: o[4], beard: o[5] },
+      units: units,
+      lv: { general: lv + (isRuler || n[7] ? 1 : 0), spear: lv, archer: lv, cavalry: lv },
+      gold: Math.round((60 + 35 * tier + 5 * own) * (defend ? 0.8 : 1)),
+      exp: Math.round((80 + 45 * tier + 8 * own) * (defend ? 0.8 : 1)),
+      drops: !defend && !w.taken[i] ? (n[8] || (n[6] === 'k' ? [{ quality: 'magic' }] : null)) : null,
+      node: i, faction: f, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1))
+    };
+  }
+
+  // 攻下一座城
+  function capture(w, i) {
+    var f = w.owner[i], fac = F[f], st = { joined: null };
+    var o = defender(w, i, f);
+    w.owner[i] = 'player'; w.taken[i] = true; w.from = w.at = i; w.fallen[o[0]] = true;
+    if (w.chief[i] === o[0]) w.chief[i] = null;
+    say(w, '攻下' + NODES[i][1] + '！' + fac.name + '軍的' + o[0] + '敗走', 'good');
+    st.officer = o;
+    if (!alive(w, f)) { say(w, fac.name + '勢力滅亡了！', 'big'); st.fell = fac.name; }
+    if (owned(w) === NODES.length) { say(w, '天下統一！', 'big'); st.unified = true; }
+    return st;
+  }
+
+  // 過一個月：收稅、諸侯互相攻伐、敵軍來犯
+  function tick(w) {
+    var R = S.random, out = { gold: 0, lost: null, news: [] };
+    w.turn++;
+    w.owner.forEach(function (o, i) { if (o === 'player') out.gold += 4 + NODES[i][4] * 4; });
+    // 來犯的敵軍：期限到了還沒迎戰，那座城就失守
+    if (w.threat) {
+      w.threat.left--;
+      if (w.threat.left <= 0) {
+        var t = w.threat; w.threat = null;
+        if (w.owner[t.node] === 'player' && alive(w, t.f)) {
+          w.owner[t.node] = t.f; out.lost = t.node;
+          say(w, F[t.f].name + '軍攻陷了' + NODES[t.node][1] + '…', 'bad');
+        }
+      }
+    }
+    // 諸侯之間的戰爭
+    var power = {};
+    w.owner.forEach(function (o, i) { power[o] = (power[o] || 0) + NODES[i][4]; });
+    Object.keys(F).forEach(function (f) {
+      if (f === 'player' || !alive(w, f) || R() > 0.1) return;
+      var targets = [];
+      w.owner.forEach(function (o, i) { if (o === f) ADJ[i].forEach(function (j) { if (w.owner[j] !== f && w.owner[j] !== 'player') targets.push([i, j]); }); });
+      if (!targets.length) return;
+      var tg = targets[(R() * targets.length) | 0], g = w.owner[tg[1]];
+      if (R() < power[f] / (power[f] + power[g] * 1.3)) {
+        w.owner[tg[1]] = f; w.chief[tg[1]] = null; power[f] += NODES[tg[1]][4]; power[g] -= NODES[tg[1]][4];
+        var txt = F[f].name + '攻下了' + F[g].name + '的' + NODES[tg[1]][1];
+        say(w, txt); out.news.push(txt);
+        if (!alive(w, g)) { say(w, F[g].name + '被' + F[f].name + '消滅了', 'big'); out.news.push(F[g].name + '被' + F[f].name + '消滅了'); }
+      }
+    });
+    // 敵軍來犯你的城 (打下 3 座以後才會開始)
+    var own = owned(w);
+    if (!w.threat && own >= 3 && R() < Math.min(0.32, 0.12 + own * 0.008)) {
+      var cands = [];
+      w.owner.forEach(function (o, i) { if (o === 'player') ADJ[i].forEach(function (j) { var g = w.owner[j]; if (g !== 'player') cands.push([i, g]); }); });
+      if (cands.length) {
+        var c = cands[(R() * cands.length) | 0];
+        w.threat = { node: c[0], f: c[1], left: 2 };
+        say(w, '⚠ ' + F[c[1]].name + '軍進攻' + NODES[c[0]][1] + '！兩個月內趕去迎戰，否則會失守', 'bad');
+      }
+    }
+    return out;
+  }
+
+  // ======================= 畫地圖 =======================
+  // 海岸線 (經緯度，大略)、河流、山脈
+  var COAST = [[126, 43], [124.4, 40.0], [123.5, 39.7], [121.6, 38.9], [121.1, 39.6], [122.2, 40.5], [121.0, 40.9], [119.6, 39.9], [118.2, 39.1], [117.7, 38.6],
+    [118.5, 38.0], [119.1, 37.2], [120.3, 37.6], [122.5, 37.3], [121.0, 36.7], [120.3, 36.0], [119.3, 35.0], [120.2, 34.0], [120.9, 32.6], [121.9, 31.6], [121.9, 30.9],
+    [121.0, 30.3], [122.0, 29.8], [121.5, 28.4], [120.5, 27.4], [119.6, 25.7], [118.2, 24.4], [116.5, 23.0], [114.9, 22.6], [113.6, 22.2], [112.0, 21.7], [110.4, 20.4],
+    [109.7, 21.5], [108.3, 21.6], [106.7, 20.7], [106.0, 19.9], [105.6, 18.8], [97, 18.8], [97, 43]];
+  var KOREA = [[124.4, 40.0], [125.2, 39.5], [125.1, 38.6], [126.0, 37.5], [126, 43]];
+  var ISLES = [[109.8, 19.1, 1.1, 0.75], [121.0, 23.8, 0.6, 1.3]];   // 海南、台灣 (中心經緯度、半徑)
+  var RIVERS = [
+    [[101.0, 35.7], [103.8, 36.1], [105.5, 37.5], [106.4, 39.0], [107.5, 40.6], [109.8, 40.6], [111.2, 40.2], [110.6, 38.5], [110.4, 36.0], [110.3, 34.65], [112.4, 34.85], [113.7, 34.95], [115.0, 35.7], [116.5, 36.6], [118.9, 37.7]],
+    [[97, 32.5], [100.5, 30.5], [102.5, 28.5], [104.6, 28.8], [106.5, 29.6], [108.4, 30.8], [110.3, 31.0], [111.3, 30.7], [112.2, 30.3], [113.1, 29.4], [114.3, 30.6], [116.0, 29.7], [117.4, 30.6], [118.8, 32.0], [120.3, 31.9], [121.8, 31.4]],
+    [[106.9, 33.1], [109.0, 32.7], [110.8, 32.6], [112.1, 32.0], [113.4, 31.0], [114.3, 30.6]],
+    [[105.7, 34.6], [107.1, 34.4], [108.9, 34.4], [110.3, 34.6]],
+    [[113.5, 32.5], [115.5, 32.5], [117.0, 32.9], [119.0, 33.3], [120.0, 33.6]],
+    [[110.5, 25.5], [112.6, 27.0], [112.9, 28.2], [113.1, 29.4]],
+    [[104.0, 24.5], [107.0, 23.5], [110.0, 23.4], [113.3, 23.1]]
+  ];
+  // 山脈：[經度, 緯度, 經向半徑, 緯向半徑, 高度]
+  var MOUNTS = [[108.0, 33.8, 3.2, 0.55, 1], [113.8, 37.3, 0.6, 2.4, 0.85], [99.5, 31.0, 3.2, 4.5, 1.2], [108.5, 32.0, 2.2, 0.5, 0.8], [112.5, 25.3, 3.5, 0.6, 0.7],
+    [102.5, 38.8, 3.5, 0.9, 0.8], [118.5, 41.5, 3.5, 0.8, 0.6], [111.0, 29.0, 0.6, 1.5, 0.6], [117.5, 27.0, 1.2, 1.8, 0.55], [104.0, 33.6, 1.2, 0.8, 0.9], [117.6, 36.2, 0.8, 0.5, 0.6]];
+
+  function inPoly(P, x, y) {
+    var ins = false;
+    for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
+      var xi = P[i][0], yi = P[i][1], xj = P[j][0], yj = P[j][1];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+  }
+  function hash(x, y) { var h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function noise(x, y) {
+    var xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    var a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+
+  // 地形底圖：每 4 個點一格，像素風
+  var CELL = 4, GW = MW / CELL, GH = MH / CELL, base = null, landMask = null, nearest = null;
+  function buildBase() {
+    var c = document.createElement('canvas'); c.width = GW; c.height = GH;
+    var g = c.getContext('2d'), img = g.createImageData(GW, GH), d = img.data;
+    landMask = new Uint8Array(GW * GH); nearest = new Int16Array(GW * GH);
+    var riverG = document.createElement('canvas'); riverG.width = GW; riverG.height = GH;
+    var rg = riverG.getContext('2d'); rg.strokeStyle = '#000'; rg.lineCap = 'round'; rg.lineJoin = 'round';
+    RIVERS.forEach(function (r, k) {
+      rg.lineWidth = k < 2 ? 1.6 : 1.1; rg.beginPath();
+      r.forEach(function (p, i) { var x = px(p[0]) / CELL, y = py(p[1]) / CELL; if (i) rg.lineTo(x, y); else rg.moveTo(x, y); });
+      rg.stroke();
+    });
+    var rv = rg.getImageData(0, 0, GW, GH).data;
+    for (var y = 0; y < GH; y++) for (var x = 0; x < GW; x++) {
+      var lon = 97 + (x + 0.5) * CELL / 34, lat = 43 - (y + 0.5) * CELL / 33, i = y * GW + x, o = i * 4;
+      var land = inPoly(COAST, lon, lat) || inPoly(KOREA, lon, lat);
+      ISLES.forEach(function (s) { if (((lon - s[0]) / s[2]) * ((lon - s[0]) / s[2]) + ((lat - s[1]) / s[3]) * ((lat - s[1]) / s[3]) < 1) land = true; });
+      var n = noise(x / 9, y / 9) * 0.6 + noise(x / 3.5, y / 3.5) * 0.4, r, gg, b;
+      if (!land) {
+        var deep = 0; for (var k = 1; k < 7 && !deep; k++) { /* 近岸較淺 */ var lx = 97 + (x + 0.5 + k) * CELL / 34; if (inPoly(COAST, lx, lat)) deep = k; }
+        r = 46; gg = 88; b = 122; if (deep && deep < 4) { r = 62; gg = 108; b = 138; }
+        if (hash(x, y * 3) > 0.985) { r += 40; gg += 40; b += 40; }
+        d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255; continue;
+      }
+      landMask[i] = 1;
+      // 北方黃土、南方綠地、西邊高原
+      var north = Math.max(0, Math.min(1, (lat - 30) / 9)), west = Math.max(0, Math.min(1, (103 - lon) / 5));
+      r = 110 + north * 70 - west * 6; gg = 150 + north * 20 - west * 20; b = 78 + north * 20 + west * 10;
+      if (lat > 39.5 && lon < 112) { r += 22; gg += 8; b += 4; }   // 塞外草原 / 沙漠
+      var mt = 0;
+      MOUNTS.forEach(function (m) { var dx = (lon - m[0]) / m[2], dy = (lat - m[1]) / m[3], e = dx * dx + dy * dy; if (e < 1) mt = Math.max(mt, (1 - e) * m[4]); });
+      mt *= 0.7 + n * 0.6;
+      if (mt > 0.25) { r -= 28; gg -= 34; b -= 20; }
+      if (mt > 0.55) { r = 132 + n * 20; gg = 118 + n * 14; b = 96; }
+      if (mt > 0.9) { r = 214; gg = 210; b = 204; }
+      var k2 = 0.9 + n * 0.2; r *= k2; gg *= k2; b *= k2;
+      if (rv[o + 3] > 90) { r = 70; gg = 124; b = 160; }
+      d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 255;
+    }
+    // 山的筆觸：小三角形
+    g.putImageData(img, 0, 0);
+    for (y = 0; y < GH; y += 3) for (x = 0; x < GW; x += 4) {
+      var lon2 = 97 + (x + 0.5) * CELL / 34, lat2 = 43 - (y + 0.5) * CELL / 33, mt2 = 0;
+      MOUNTS.forEach(function (m) { var dx = (lon2 - m[0]) / m[2], dy = (lat2 - m[1]) / m[3], e = dx * dx + dy * dy; if (e < 1) mt2 = Math.max(mt2, (1 - e) * m[4]); });
+      if (mt2 > 0.3 && hash(x, y) < 0.7 && landMask[y * GW + x]) {
+        var ox = x + ((y / 3) % 2 ? 2 : 0);
+        g.fillStyle = 'rgba(60,46,34,0.55)'; g.fillRect(ox, y + 1, 3, 1); g.fillRect(ox + 1, y, 1, 1);
+        g.fillStyle = 'rgba(255,248,230,0.35)'; g.fillRect(ox + 1, y, 1, 1);
+      }
+    }
+    // 長城
+    g.fillStyle = '#6a5a4a';
+    for (var lo = 100; lo < 119.6; lo += 0.12) {
+      var la = 39.2 + Math.sin((lo - 100) * 0.55) * 0.7 + (lo > 112 ? 1.2 : 0.6) - (lo < 104 ? 0.3 : 0);
+      if (hash(lo * 10, 3) < 0.85) g.fillRect(Math.round(px(lo) / CELL), Math.round(py(la) / CELL), 1, 1);
+    }
+    base = c;
+    for (var q = 0; q < GW * GH; q++) {
+      var cx = (q % GW + 0.5) * CELL, cy = (Math.floor(q / GW) + 0.5) * CELL, best = 0, bd = 1e9;
+      for (var j = 0; j < NODES.length; j++) { var dd = (cx - px(NODES[j][2])) * (cx - px(NODES[j][2])) + (cy - py(NODES[j][3])) * (cy - py(NODES[j][3])); if (dd < bd) { bd = dd; best = j; } }
+      nearest[q] = bd < 140 * 140 ? best : -1;
+    }
+  }
+
+  // 勢力範圍：依最近的城上色，邊界畫深一點
+  var tintCache = null, tintKey = '';
+  function tint(w) {
+    var key = w.owner.join(',');
+    if (tintCache && key === tintKey) return tintCache;
+    var c = document.createElement('canvas'); c.width = GW; c.height = GH;
+    var g = c.getContext('2d'), img = g.createImageData(GW, GH), d = img.data;
+    var cols = {};
+    Object.keys(F).forEach(function (f) { var h = F[f].color; cols[f] = [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; });
+    for (var q = 0; q < GW * GH; q++) {
+      if (!landMask[q] || nearest[q] < 0) continue;
+      var f = w.owner[nearest[q]], col = cols[f], x = q % GW, y = Math.floor(q / GW);
+      var edge = (x > 0 && nearest[q - 1] >= 0 && w.owner[nearest[q - 1]] !== f) || (y > 0 && nearest[q - GW] >= 0 && w.owner[nearest[q - GW]] !== f) ||
+                 (x < GW - 1 && nearest[q + 1] >= 0 && w.owner[nearest[q + 1]] !== f) || (y < GH - 1 && nearest[q + GW] >= 0 && w.owner[nearest[q + GW]] !== f);
+      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 150 : f === 'player' ? 96 : 58;
+    }
+    g.putImageData(img, 0, 0);
+    tintCache = c; tintKey = key;
+    return c;
+  }
+
+  // 城、關、首都的小圖示 (像素風)
+  function icon(g, x, y, kind, col, tier) {
+    var s = 2, X = Math.round(x), Y = Math.round(y);
+    function r(c, a, b, w, h) { g.fillStyle = c; g.fillRect(X + a * s, Y + b * s, w * s, h * s); }
+    if (kind === 'p') {                                   // 關隘：城門
+      r('#2a2018', -6, -6, 12, 9); r('#b8a890', -5, -5, 10, 7); r(col, -5, -7, 10, 2); r('#2a2018', -2, -2, 4, 4); r('#5a4030', -1, -1, 2, 3);
+      r('#8a7a60', -5, 0, 10, 1); return;
+    }
+    var w = kind === 'k' ? 8 : 6 + (tier > 2 ? 1 : 0);
+    r('#2a2018', -w - 1, -w + 1, w * 2 + 2, w + 2);
+    r('#c8b898', -w, -w + 2, w * 2, w);                  // 城牆
+    for (var k = -w; k < w; k += 2) r('#c8b898', k, -w + 1, 1, 1);
+    r('#9a8a70', -w, 1, w * 2, 1);
+    r(col, -3, -w - 2, 6, 3); r('#2a2018', -4, -w - 3, 8, 1);   // 屋頂 (勢力色)
+    if (kind === 'k') { r(col, -w + 1, -w - 1, 3, 2); r(col, w - 4, -w - 1, 3, 2); r('#f0d060', -1, -w - 6, 1, 4); r('#e03020', 0, -w - 6, 3, 2); }
+    r('#3a2a20', -1, -1, 2, 2);
+  }
+
+  // 主將的旗子
+  function flag(g, x, y, name, t) {
+    var wv = Math.sin(t / 200) > 0 ? 1 : 0;
+    g.fillStyle = '#2a2018'; g.fillRect(x - 1, y - 34, 3, 30);
+    g.fillStyle = '#e8c040'; g.fillRect(x + 2, y - 34 + wv, 18, 12); g.fillStyle = '#b08a20'; g.fillRect(x + 2, y - 24 + wv, 18, 2);
+    g.fillStyle = '#7a1a10'; g.font = 'bold 11px "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.fillText((name || '我')[0], x + 11, y - 24 + wv);
+  }
+
+  function draw(cv, w, ui) {
+    if (!base) buildBase();
+    var g = cv.getContext('2d'), now = performance.now(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    var cw = cv.clientWidth || MW, want = Math.round(cw * dpr);
+    if (cv.width !== want) { cv.width = want; cv.height = Math.round(want * MH / MW); }
+    g.setTransform(cv.width / MW, 0, 0, cv.height / MH, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(base, 0, 0, MW, MH);
+    g.drawImage(tint(w), 0, 0, MW, MH);
+    // 道路
+    LINKS.forEach(function (l) {
+      var a = NODES[BYID[l[0]]], b = NODES[BYID[l[1]]], ia = BYID[l[0]], ib = BYID[l[1]];
+      var hot = (ia === w.at || ib === w.at);
+      g.strokeStyle = hot ? 'rgba(255,236,170,0.95)' : 'rgba(70,50,34,0.55)'; g.lineWidth = hot ? 3 : 2;
+      g.setLineDash(hot ? [] : [5, 4]);
+      g.beginPath(); g.moveTo(px(a[2]), py(a[3])); g.lineTo(px(b[2]), py(b[3])); g.stroke();
+    });
+    g.setLineDash([]);
+    // 城池
+    g.textAlign = 'center';
+    NODES.forEach(function (n, i) {
+      var x = px(n[2]), y = py(n[3]), f = w.owner[i], col = F[f].color;
+      var near = ADJ[w.at].indexOf(i) >= 0;
+      if (ui.sel === i) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 22 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
+      if (w.threat && w.threat.node === i) { g.fillStyle = 'rgba(230,40,30,' + (0.35 + Math.sin(now / 120) * 0.2) + ')'; g.beginPath(); g.arc(x, y - 4, 20, 0, 6.283); g.fill(); }
+      if (near && f !== 'player') { g.strokeStyle = 'rgba(255,90,60,0.9)'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y - 4, 17, 0, 6.283); g.stroke(); g.setLineDash([]); }
+      icon(g, x, y, n[6], col, n[4]);
+      var label = n[1], fs = n[6] === 'k' || n[4] >= 4 ? 14 : 12;
+      g.font = 'bold ' + fs + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+      var tw = g.measureText(label).width + 8;
+      g.fillStyle = 'rgba(20,16,12,0.72)'; g.fillRect(x - tw / 2, y + 7, tw, fs + 5);
+      g.fillStyle = f === 'player' ? '#ffe070' : '#f4ecd8'; g.fillText(label, x, y + 7 + fs);
+    });
+    // 行軍中的動畫
+    var m = ui.march, ax = px(NODES[w.at][2]), ay = py(NODES[w.at][3]);
+    if (m) { var k = Math.min(1, (now - m.t0) / m.dur); ax = px(NODES[m.a][2]) + (px(NODES[m.b][2]) - px(NODES[m.a][2])) * k; ay = py(NODES[m.a][3]) + (py(NODES[m.b][3]) - py(NODES[m.a][3])) * k; }
+    flag(g, ax + 10, ay - 2, ui.name, now);
+    // 標題列
+    g.fillStyle = 'rgba(20,16,12,0.8)'; g.fillRect(8, 8, 220, 46);
+    g.fillStyle = '#f0d890'; g.font = 'bold 16px "Microsoft JhengHei", sans-serif'; g.textAlign = 'left';
+    g.fillText(monthText(w.turn), 18, 28);
+    g.fillStyle = '#d8ccb0'; g.font = '13px "Microsoft JhengHei", sans-serif';
+    g.fillText('領地 ' + owned(w) + ' / ' + NODES.length + ' 座城', 18, 47);
+  }
+  function at(w, x, y) {
+    var best = -1, bd = 24 * 24;
+    NODES.forEach(function (n, i) { var dx = x - px(n[2]), dy = y - (py(n[3]) - 2); if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; } });
+    return best;
+  }
+
+  S.FACTIONS = F;
+  S.World = {
+    W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F,
+    create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
+    monthText: monthText, draw: draw, at: at,
+    node: function (i) { var n = NODES[i]; return { id: n[0], name: n[1], tier: n[4], kind: n[6], x: px(n[2]), y: py(n[3]) }; }
+  };
+})(window.Sango);

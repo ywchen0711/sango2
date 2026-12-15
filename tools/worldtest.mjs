@@ -1,0 +1,74 @@
+// node tools/worldtest.mjs [shot-prefix] — 霸王之路2 in headless Chrome: create a general, the map, attack, capture, march, threats
+import { createRequire } from 'module';
+import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const require = createRequire('C:/WulinBricks/package.json');
+const puppeteer = require('puppeteer-core');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const shot = process.argv[2];
+const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new' });
+const page = await browser.newPage(); await page.setViewport({ width: 1400, height: 1000 });
+const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && !/404|hub\.js/.test(m.text()) && errs.push(m.text()));
+await page.setRequestInterception(true);
+page.on('request', req => { const u = new URL(req.url()); if (u.hostname !== 'local.test') return req.respond({ status: 404, body: '' });
+  const f = path.join(ROOT, decodeURIComponent(u.pathname)); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) return req.respond({ status: 404, body: '' });
+  req.respond({ status: 200, body: fs.readFileSync(f), contentType: { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] }); });
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+await page.goto('http://local.test/index.html'); await wait(800);
+await page.evaluate(() => localStorage.clear()); await page.reload(); await wait(1000);
+await page.type('#cr-name', '劉備'); await page.click('#cr-random'); await page.click('#cr-ok'); await wait(800);
+const m0 = await page.evaluate(() => ({ map: !!document.querySelector('#wmap'), side: document.querySelector('#wside')?.textContent.slice(0, 80) }));
+ok(m0.map, 'after creating the general the world map shows — ' + m0.side);
+if (shot) await page.screenshot({ path: shot + '_map.png', fullPage: false });
+const W = () => page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return p.world; });
+// click 南皮 on the map: the side panel shows it with an attack button
+const pt = await page.evaluate(() => { const n = Sango.World.node(Sango.World.BYID.nanpi), c = document.querySelector('#wmap'), r = c.getBoundingClientRect(); return [r.left + n.x * r.width / 1000, r.top + (n.y - 2) * r.height / 800]; });
+await page.mouse.click(pt[0], pt[1]); await wait(300);
+const side = await page.evaluate(() => document.querySelector('#wside').textContent);
+ok(/南皮/.test(side) && /出兵攻打/.test(side), 'clicking 南皮 shows its garrison and an attack button');
+await page.evaluate(() => document.querySelector('[data-act="attack"]').click()); await wait(1200);
+const inBattle = await page.evaluate(() => !document.querySelector('#field').hidden);
+ok(inBattle, 'the battle field opens');
+if (shot) await page.screenshot({ path: shot + '_battle.png' });
+await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
+const res = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
+ok(/攻下南皮/.test(res), 'a win captures 南皮: ' + res.slice(0, 160));
+let w = await W();
+ok(w.owner[Sango_id('nanpi')] === 'player' && w.turn === 1, `南皮 is ours, a month passed (turn ${w.turn})`);
+function Sango_id(k) { return ['xiangping','beiping','zhuo','nanpi'].indexOf(k); }
+await page.click('#btn-camp'); await wait(600);
+// march back to 涿郡
+await page.evaluate(() => { const i = Sango.World.BYID.zhuo; const n = Sango.World.node(i); }); 
+const pt2 = await page.evaluate(() => { const n = Sango.World.node(Sango.World.BYID.zhuo), c = document.querySelector('#wmap'), r = c.getBoundingClientRect(); return [r.left + n.x * r.width / 1000, r.top + (n.y - 2) * r.height / 800]; });
+await page.mouse.click(pt2[0], pt2[1]); await wait(200);
+await page.evaluate(() => document.querySelector('[data-act="march"]').click()); await wait(1200);
+w = await W(); ok(w.at === 2 && w.turn === 2, 'marching to 涿郡 moves the army and takes a month');
+// conquer a run of cities quickly through the API to check growth, threats, and the end
+const g = await page.evaluate(async () => {
+  const out = []; const P = () => JSON.parse(localStorage.getItem('sango2-guest-profile'));
+  for (let k = 0; k < 60; k++) {
+    const w = P().world; if (Sango.World.owned(w) >= Sango.World.NODES.length) break;
+    if (w.threat && w.threat.node === w.at) { document.querySelector('[data-act="defend"]').click(); await new Promise(r => setTimeout(r, 50)); Sango.game.onOver(0); await new Promise(r => setTimeout(r, 50)); document.querySelector('#btn-camp').click(); out.push('defend'); continue; }
+    const tgt = Sango.World.ADJ[w.at].find(j => w.owner[j] !== 'player');
+    if (tgt == null) { // walk toward the nearest enemy city through our own
+      const own = Sango.World.ADJ[w.at].filter(j => w.owner[j] === 'player'); const j = own[(Math.random() * own.length) | 0];
+      document.querySelector('#wmap'); const btn = () => document.querySelector('[data-act="march"]');
+      // select via the side panel: fake a click by setting sel through a synthetic click on the canvas
+      const n = Sango.World.node(j), c = document.querySelector('#wmap'), r = c.getBoundingClientRect();
+      c.dispatchEvent(new MouseEvent('click', { clientX: r.left + n.x * r.width / 1000, clientY: r.top + (n.y - 2) * r.height / 800, bubbles: true }));
+      btn() && btn().click(); await new Promise(r => setTimeout(r, 750)); continue;
+    }
+    const n = Sango.World.node(tgt), c = document.querySelector('#wmap'), r = c.getBoundingClientRect();
+    c.dispatchEvent(new MouseEvent('click', { clientX: r.left + n.x * r.width / 1000, clientY: r.top + (n.y - 2) * r.height / 800, bubbles: true }));
+    const b = document.querySelector('[data-act="attack"]'); if (!b) { out.push('nobtn ' + n.name); break; }
+    b.click(); await new Promise(r => setTimeout(r, 60)); Sango.game.onOver(0); await new Promise(r => setTimeout(r, 60));
+    document.querySelector('#btn-camp').click(); await new Promise(r => setTimeout(r, 60));
+  }
+  const p = P(); return { owned: Sango.World.owned(p.world), turn: p.world.turn, cap: Sango.CAMPAIGN.MAX_UNITS, soldiers: p.soldiers.length, gold: p.gold, out, log: p.world.log.slice(-6).map(l => l.text), threats: p.world.log.filter(l => /進攻/.test(l.text)).length };
+});
+console.log('     ', JSON.stringify(g).slice(0, 600));
+ok(g.owned > 15, 'conquering on: ' + g.owned + ' cities after ' + g.turn + ' months; unit cap ' + g.cap + ', soldiers ' + g.soldiers);
+if (shot) { await page.evaluate(() => window.scrollTo(0, 0)); await wait(300); await page.screenshot({ path: shot + '_late.png' }); }
+ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
+console.log(fails ? fails + ' failed' : 'all passed');
+await browser.close(); process.exit(fails ? 1 : 0);

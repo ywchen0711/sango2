@@ -514,15 +514,15 @@
   }
 
   // ---- 開源美術：img/units.png 由 tools/build_units.py 從 CC0 的 Ninja Adventure 素材包 (pixel-boy) 合成 ----
-  // 每種兵一列，每格 24x24：[藍軍走路 0、藍軍走路 1、紅軍走路 0、紅軍走路 1]，腳在第 23 列
+  // 每種兵一列，每格 32x24：[藍軍走路 0、藍軍走路 1、紅軍走路 0、紅軍走路 1]，腳在第 23 列
   var ART_TYPES = ['spear', 'archer', 'cavalry', 'general', 'rattan', 'sorcerer', 'assassin'];
   var ART = new Image(), artWaiting = [];
   ART.onload = function () { artWaiting.forEach(applyArt); artWaiting = []; };
-  ART.src = 'img/units.png?v=1';
+  ART.src = 'img/units.png?v=2';
   function artCell(col, row, white) {
-    var c = document.createElement('canvas'); c.width = c.height = 24;
-    var g = c.getContext('2d'); g.drawImage(ART, col * 24, row * 24, 24, 24, 0, 0, 24, 24);
-    if (white) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, 24, 24); }
+    var c = document.createElement('canvas'); c.width = 32; c.height = 24;
+    var g = c.getContext('2d'); g.drawImage(ART, col * 32, row * 24, 32, 24, 0, 0, 32, 24);
+    if (white) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, 32, 24); }
     return c;
   }
   function applyArt(out) {

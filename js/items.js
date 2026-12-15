@@ -169,7 +169,17 @@
     guiyan:    { name: S.t('鬼眼盔'),   slot: 'helm',     ilvl: 18, hp: 8, int: 6, crit: 8 },
     leishen:   { name: S.t('雷神護手'), slot: 'gloves',   ilvl: 19, war: 9, stun: 12 },
     mengbing:  { name: S.t('蠻王象牙'), slot: 'amulet',   ilvl: 21, troops: 8, hp: 10, pierce: 20 },
-    tiangang:  { name: S.t('天罡破軍槍'), slot: 'weapon', ilvl: 26, war: 24, troops: 4, pierce: 25 }
+    tiangang:  { name: S.t('天罡破軍槍'), slot: 'weapon', ilvl: 26, war: 24, troops: 4, pierce: 25 },
+    // 名將的招牌裝備 (sig)：不會隨機掉落，只有打倒那位名將才拿得到 (見 world.js 的 SIG)
+    xiliang:   { name: S.t('西涼虎頭槍'), slot: 'weapon', ilvl: 12, war: 17, hp: 6, pierce: 15, sig: true },
+    baodiao:   { name: S.t('寶雕弓'),   slot: 'weapon',   ilvl: 12, war: 14, int: 4, crit: 12, sig: true },
+    duanji:    { name: S.t('太史短戟'), slot: 'gloves',   ilvl: 7,  war: 7, hp: 4, crit: 6, sig: true },
+    laojiang:  { name: S.t('老將鐵盔'), slot: 'helm',     ilvl: 8,  hp: 12, lead: 6, sig: true },
+    kaishan:   { name: S.t('開山大斧'), slot: 'weapon',   ilvl: 3,  war: 9, hp: 2, sig: true },
+    guding:    { name: S.t('古錠刀'),   slot: 'weapon',   ilvl: 10, war: 15, lead: 4, burn: 10, sig: true },
+    feidao:    { name: S.t('祝融飛刀'), slot: 'gloves',   ilvl: 12, war: 8, crit: 10, sig: true },
+    huaxiong:  { name: S.t('華雄巨刀'), slot: 'weapon',   ilvl: 6,  war: 13, hp: 4, sig: true },
+    baima:     { name: S.t('白馬義從旗'), slot: 'amulet', ilvl: 9,  troops: 6, lead: 4, sig: true }
   };
 
   // ---- 套裝：bonus[n] = 同一套穿滿 n 件時的額外加成 ----
@@ -239,7 +249,7 @@
   }
   function eligible(table, ilvl, slot) {
     return Object.keys(table).filter(function (id) {
-      return table[id].ilvl <= ilvl && (!slot || table[id].slot === slot);
+      return table[id].ilvl <= ilvl && !table[id].sig && (!slot || table[id].slot === slot);
     });
   }
 

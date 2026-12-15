@@ -22,7 +22,8 @@ ok(m0.map, 'after creating the general the world map shows — ' + m0.side);
 if (shot) await page.screenshot({ path: shot + '_map.png', fullPage: false });
 const W = () => page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return p.world; });
 // a camp next to 涿郡: odds are estimated, a hunt does not capture anything and the camp rests a few months
-const cp = await page.evaluate(() => { const W = Sango.World, c = W.CAMPS[0], cv = document.querySelector('#wmap'), r = cv.getBoundingClientRect(); return [r.left + (c[2] - 97) * 34 * r.width / 1000, r.top + ((43 - c[3]) * 33 - 2) * r.height / 800]; });
+const campXY = () => page.evaluate(() => { const W = Sango.World, c = W.CAMPS[0], cv = document.querySelector('#wmap'), r = cv.getBoundingClientRect(); return [r.left + (c[2] - 97) * 34 * r.width / 1000, r.top + ((43 - c[3]) * 33 - 2) * r.height / 800]; });
+let cp = await campXY();
 await page.mouse.click(cp[0], cp[1]); await wait(300);
 let cs = await page.evaluate(() => document.querySelector('#wside').textContent);
 ok(/黑山賊寨/.test(cs) && /討伐/.test(cs), 'clicking 黑山賊寨 shows the camp with a hunt button');
@@ -35,6 +36,17 @@ const hr = await page.evaluate(() => document.querySelector('#result').textConte
 ok(/討伐了黑山賊寨/.test(hr), 'a won hunt: ' + hr.slice(0, 100));
 const wc = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { c: p.world.camps[0], owned: Sango.World.owned(p.world), turn: p.world.turn }; });
 ok(wc.owned === 1 && wc.c.until > wc.turn && wc.c.heat > 0, 'no city taken, the camp rests until month ' + wc.c.until);
+await page.click('#btn-camp'); await wait(500);
+// signature gear: a wandering 馬超 in 黑山賊寨 drops 西涼虎頭槍 the first time; the panel lists his gear
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); const c = p.world.camps[0]; c.boss = '馬超'; c.bossUntil = p.world.turn + 5; c.until = 0; localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
+await page.reload(); await wait(1200);
+cp = await campXY(); await page.mouse.click(cp[0], cp[1]); await wait(300);
+cs = await page.evaluate(() => document.querySelector('#wside').textContent);
+ok(/敗走的名將 馬超/.test(cs) && /西涼虎頭槍/.test(cs), 'the camp shows 馬超 and his signature gear: ' + cs.slice(0, 200));
+await page.evaluate(() => document.querySelector('[data-act="hunt"]').click()); await wait(800);
+await page.evaluate(() => Sango.game.onOver(0)); await wait(500);
+const sr = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
+ok(/招牌裝備/.test(sr) && /西涼虎頭槍/.test(sr), 'beating 馬超 drops 西涼虎頭槍: ' + sr.slice(0, 140));
 await page.click('#btn-camp'); await wait(500);
 // click 南皮 on the map: the side panel shows it with an attack button
 const pt = await page.evaluate(() => { const n = Sango.World.node(Sango.World.BYID.nanpi), c = document.querySelector('#wmap'), r = c.getBoundingClientRect(); return [r.left + n.x * r.width / 1000, r.top + (n.y - 2) * r.height / 800]; });
@@ -49,7 +61,7 @@ await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
 const res = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
 ok(/攻下南皮/.test(res), 'a win captures 南皮: ' + res.slice(0, 160));
 let w = await W();
-ok(w.owner[Sango_id('nanpi')] === 'player' && w.turn === 2, `南皮 is ours, a month passed (turn ${w.turn})`);
+ok(w.owner[Sango_id('nanpi')] === 'player' && w.turn === 3, `南皮 is ours, a month passed (turn ${w.turn})`);
 function Sango_id(k) { return ['xiangping','beiping','zhuo','nanpi'].indexOf(k); }
 await page.click('#btn-camp'); await wait(600);
 // march back to 涿郡
@@ -57,7 +69,7 @@ await page.evaluate(() => { const i = Sango.World.BYID.zhuo; const n = Sango.Wor
 const pt2 = await page.evaluate(() => { const n = Sango.World.node(Sango.World.BYID.zhuo), c = document.querySelector('#wmap'), r = c.getBoundingClientRect(); return [r.left + n.x * r.width / 1000, r.top + (n.y - 2) * r.height / 800]; });
 await page.mouse.click(pt2[0], pt2[1]); await wait(200);
 await page.evaluate(() => document.querySelector('[data-act="march"]').click()); await wait(1200);
-w = await W(); ok(w.at === 2 && w.turn === 3, 'marching to 涿郡 moves the army and takes a month');
+w = await W(); ok(w.at === 2 && w.turn === 4, 'marching to 涿郡 moves the army and takes a month');
 // conquer a run of cities quickly through the API to check growth, threats, and the end
 const g = await page.evaluate(async () => {
   const out = []; const P = () => JSON.parse(localStorage.getItem('sango2-guest-profile'));

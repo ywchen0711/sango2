@@ -284,6 +284,19 @@
     if (old) profile.items.push(old);
   }
   // 放進背包；該欄位空著就直接裝上；背包滿了自動賣掉。回傳說明文字
+  // 玩家有沒有這件套裝 / 暗金 (背包或身上)
+  function hasSpec(d) {
+    var id = d.set || d.unique, q = d.set ? 'set' : 'unique', all = profile.items.slice();
+    S.EQUIP_SLOT_KEYS.forEach(function (k) { if (profile.equip[k]) all.push(profile.equip[k]); });
+    return all.some(function (it) { return it.q === q && it.id === id; });
+  }
+  function sigLine(name) {
+    if (!W.SIG[name]) return '';
+    return '<br><span class="q-unique">⭐ 招牌裝備：' + W.SIG[name].map(function (d) {
+      var nm = d.set ? S.SET_ITEMS[d.set].name : S.UNIQUES[d.unique].name;
+      return '<span class="' + (d.set ? 'q-set' : 'q-unique') + '">' + nm + (hasSpec(d) ? '✓' : '') + '</span>';
+    }).join('、') + '</span> <small class="muted">（' + ((world().beaten || {})[name] ? '再打倒有 40% 機率' : '打倒必掉一件') + '）</small>';
+  }
   function gainItem(item) {
     if (S.hasEmptySlot(profile.equip, item)) { S.equipInto(profile.equip, item); return S.t('（已裝備）'); }
     if (profile.items.length >= S.BAG_SIZE) {
@@ -731,7 +744,7 @@
           if (dr.unique) return '<span class="q-unique">' + S.UNIQUES[dr.unique].name + '</span>';
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
           return '<span class="q-' + dr.quality + '">' + S.QUALITIES[dr.quality].name + '裝備</span>';
-        }).join('、') : '') + '</p>';
+        }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>';
       if (adj) h += oddsBox(st, 'n' + i);
       h += adj ? '<div class="go-btns"><button class="primary big" data-act="attack" data-node="' + i + '">⚔ 出兵攻打</button>' +
         '<button class="primary big explore" data-act="explore" data-node="' + i + '" title="在大地圖上繞路進攻：擊破敵營、開寶箱，最後打倒守將">🗺 迂迴探索</button></div>' +
@@ -753,7 +766,8 @@
     if (!open) return h + '<p>已經討伐過了，大約 ' + (w.camps[k].until - w.turn) + ' 個月後又會聚集。</p></div>';
     h += '<p>首領 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (q) { return S.STAT_NAMES[q] + st.general[q]; }).join(' ') + '）<br>' +
       '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (q) { var n = st.units.filter(function (u) { return u === q; }).length; return n ? unitName(q) + '×' + n : ''; }).filter(Boolean).join(' ') +
-      '　Lv' + st.lv.spear + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗＋隨機裝備' +
+      '　Lv' + st.lv.spear + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗＋隨機裝備 (iLv' + stageIlvl(st.scale) + ')' +
+      (st.boss ? '<br><b class="q-unique">★ 敗走的名將 ' + st.boss + ' 盤據在此！</b>' + sigLine(st.boss) : '') +
       (st.heat < 1 ? '<br><small class="muted">最近剛討伐過，獎勵 ×' + st.heat.toFixed(1) + '（每過一個月回復一些）</small>' : '') + '</p>';
     if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能出兵</p></div>';
     return h + oddsBox(st, 'c' + k) + '<div class="go-btns"><button class="primary big" data-act="hunt" data-node="' + (W.CAMP0 + k) + '">⚔ 討伐</button></div></div>';
@@ -909,6 +923,7 @@
     if (!S.CLASSES[cls]) cls = 'spear';
     var sol = S.makeSoldier({ cls: cls, q: 'rare', ilvl: stageIlvl(stageIdx) + 2, lv: Math.max(1, lv) });
     sol.name = o[0]; sol.title = '降將';
+    var w = world(); w.joined = w.joined || {}; w.joined[o[0]] = true;   // 投降的名將不會再流落野外
     sol.active = activeCount() < C.MAX_UNITS;
     profile.soldiers.push(sol);
     return sol;
@@ -973,6 +988,19 @@
     if (C.MAX_UNITS > capBefore) lines.push('🎖 領地擴大，可出戰部隊上限提升到 ' + C.MAX_UNITS + ' 隊！');
     var loot = exploring ? S.game.getLoot().slice() : win ? [S.rollLoot(stageIlvl(stageIdx), playerArmy().procs.mf)].concat(S.game.getLoot()) : [];
     if (win && !defend) (st.drops || []).forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });
+    // 名將的招牌裝備 (第一次打倒必掉，之後 40%)
+    var sigs = win ? W.defeated(w, st.boss || st.general.name, hasSpec) : [];
+    sigs.forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });
+    if (sigs.length) lines.push('⭐ 打倒' + st.general.name + '，得到他的招牌裝備！');
+    // 保底：連續 7 場勝利都沒拿到套裝 / 暗金，下一場的戰利品必定是
+    if (win) {
+      var lucky = loot.some(function (it) { return it.q === 'set' || it.q === 'unique'; });
+      profile.pity = lucky ? 0 : (profile.pity || 0) + 1;
+      if (!lucky && profile.pity >= 7) {
+        loot.push(S.makeItem({ ilvl: stageIlvl(stageIdx), quality: S.random() < 0.5 ? 'set' : 'unique' }));
+        profile.pity = 0; lines.push('🍀 鍥而不捨：連戰多場終於撿到寶物！');
+      }
+    }
     var lootNotes = loot.map(gainItem);
     var newcomers = takeRecruits();   // 探索中收服的流浪武者
     sfx(win ? 'win' : 'lose');

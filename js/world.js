@@ -18,7 +18,7 @@
   var F = {
     player:  { name: '義軍', color: '#f0d848', officers: [] },
     dong:    { name: '董卓', color: '#7a4aa0', kinds: ['cavalry', 'assassin'],
-               officers: [['董卓', 80, 86, 50, 78, '#202020'], ['李傕', 78, 76, 30, 60, '#302010'], ['郭汜', 76, 74, 28, 58, '#302018'], ['華雄', 80, 86, 35, 60, '#282018'], ['徐榮', 76, 78, 55, 72, null], ['張濟', 70, 72, 40, 62, '#403020'], ['牛輔', 72, 70, 30, 56, '#302010']] },
+               officers: [['董卓', 80, 86, 50, 78, '#202020'], ['呂布', 98, 100, 30, 86, null], ['李傕', 78, 76, 30, 60, '#302010'], ['郭汜', 76, 74, 28, 58, '#302018'], ['華雄', 80, 86, 35, 60, '#282018'], ['徐榮', 76, 78, 55, 72, null], ['張濟', 70, 72, 40, 62, '#403020'], ['牛輔', 72, 70, 30, 56, '#302010']] },
     yuan:    { name: '袁紹', color: '#c47838', kinds: ['cavalry', 'archer'],
                officers: [['袁紹', 80, 70, 72, 82, '#302820'], ['顏良', 85, 92, 35, 66, '#302010'], ['文醜', 85, 90, 30, 70, '#201810'], ['張郃', 85, 88, 60, 80, null], ['高覽', 80, 82, 40, 68, '#403020'], ['麴義', 78, 80, 50, 76, '#302010'], ['田豐', 55, 30, 92, 70, '#c8c8c8']] },
     cao:     { name: '曹操', color: '#3a62b8', kinds: ['cavalry', 'spear'],
@@ -65,7 +65,7 @@
     ['beihai', '北海', 118.8, 36.7, 2, 'kong', 'k', '太史慈'],
     ['puyang', '濮陽', 115.3, 35.85, 2, 'cao', 'c'],
     ['chenliu', '陳留', 114.9, 34.65, 3, 'cao', 'k', null, [{ unique: 'qinggang' }]],
-    ['hulao', '虎牢關', 113.45, 35.3, 4, 'dong', 'p', '呂布', [{ set: 'halberd' }, { set: 'redHare' }]],
+    ['hulao', '虎牢關', 113.45, 35.3, 4, 'dong', 'p', '呂布', [{ quality: 'rare' }]],
     ['luoyang', '洛陽', 112.4, 34.6, 5, 'dong', 'c', null, [{ unique: 'warDrum' }]],
     ['tongguan', '潼關', 110.3, 34.55, 3, 'dong', 'p'],
     ['changan', '長安', 108.9, 34.3, 5, 'dong', 'k', null, [{ quality: 'rare' }]],
@@ -152,6 +152,46 @@
   var BOSS_SUR = ['張', '王', '李', '趙', '劉', '陳', '楊', '黃', '孫', '周', '吳', '徐', '馬', '胡', '郭', '何', '高', '林', '羅', '鄭'];
   var BOSS_GIV = ['虎', '豹', '彪', '雄', '霸', '狼', '蛟', '鷹', '熊', '梟', '鐵牛', '黑塔', '赤眉', '大眼', '獨眼', '飛燕', '白騎', '左髭', '青牛', '雷公'];
 
+  // ---- 名將的招牌裝備：打倒他第一次一定掉一件 (優先你還沒有的)，之後再遇到有 30% 機率 ----
+  // 套裝分散在各路諸侯：集齊一套，差不多就是把那一帶打下來了
+  var SIG = {
+    '呂布':   [{ set: 'halberd' }, { set: 'redHare' }, { set: 'beastArmor' }, { set: 'zijinHelm' }, { set: 'lionmanBelt' }],
+    '曹操':   [{ set: 'weiSword' }, { set: 'weiRobe' }, { set: 'mengde' }],
+    '劉表':   [{ set: 'wolongFan' }, { set: 'baguaRobe' }, { set: 'longzhong' }],
+    '公孫瓚': [{ set: 'yajiao' }, { set: 'silverArmor' }, { set: 'yezhao' }, { unique: 'baima' }],
+    '董卓':   [{ unique: 'qixing' }, { set: 'beastArmor' }],
+    '典韋':   [{ unique: 'shuangtie' }],
+    '馬超':   [{ unique: 'xiliang' }],
+    '黃忠':   [{ unique: 'baodiao' }],
+    '太史慈': [{ unique: 'duanji' }],
+    '嚴顏':   [{ unique: 'laojiang' }],
+    '邢道榮': [{ unique: 'kaishan' }],
+    '孫堅':   [{ unique: 'guding' }],
+    '祝融':   [{ unique: 'feidao' }],
+    '孟獲':   [{ unique: 'mengbing' }, { unique: 'tengjia' }],
+    '華雄':   [{ unique: 'huaxiong' }],
+    '張魯':   [{ unique: 'taiping' }],
+    '袁紹':   [{ unique: 'baihua' }, { set: 'greenRobe' }],
+    '顏良':   [{ set: 'chunqiu' }],
+    '文醜':   [{ unique: 'tigerClaw' }]
+  };
+  // 名將所在：先找各勢力的部將
+  function officer(name) { var hit = null; for (var k in F) F[k].officers.forEach(function (o) { if (o[0] === name) hit = { o: o, f: k }; }); return hit; }
+  // 打倒某位將領 → 要掉的招牌裝備 (have(spec) 回傳玩家是否已經有那件)
+  function defeated(w, name, have) {
+    w.beaten = w.beaten || {};
+    var list = SIG[name]; if (!list) return [];
+    var n = w.beaten[name] = (w.beaten[name] || 0) + 1;
+    if (n > 1 && S.random() >= 0.4) return [];
+    var fresh = list.filter(function (d) { return !have(d); });
+    var pool = fresh.length ? fresh : list;
+    return [pool[(S.random() * pool.length) | 0]];
+  }
+  function sigText(name) {
+    var list = SIG[name]; if (!list) return '';
+    return list.map(function (d) { return d.set ? S.SET_ITEMS[d.set].name : S.UNIQUES[d.unique].name; }).join('、');
+  }
+
   // ======================= 天下的狀態 =======================
   function create(diff) {
     return {
@@ -173,21 +213,25 @@
   function campStage(w, k) {
     fix(w);
     var c = CAMPS[k], kind = CAMP_KINDS[c[4]], tier = campTier(k), own = owned(w), rng = seeded(k * 7919 + w.turn * 131 + 5);
-    var lv = Math.max(0, Math.round(tier * 1.3 - 2.1 + own * 0.2 + w.turn * 0.02));
-    var count = Math.min(9, 3 + tier + Math.floor(own / 7)), units = [];
+    var boss = w.camps[k].boss && officer(w.camps[k].boss);
+    var lv = Math.max(0, Math.round(tier * 1.3 - 2.1 + own * 0.2 + w.turn * 0.02)) + (boss ? 2 : 0);
+    var count = Math.min(9, 3 + tier + Math.floor(own / 7) + (boss ? 1 : 0)), units = [];
     for (var i = 0; i < count; i++) units.push(kind.units[i < kind.units.length ? i : (rng() * kind.units.length) | 0]);
     var base = 46 + tier * 7 + own * 0.6, st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
-    var heat = Math.max(0.4, 1 - 0.2 * w.camps[k].heat);
+    var heat = Math.max(0.4, 1 - 0.2 * w.camps[k].heat) * (boss ? 1.5 : 1);
+    var bossName = kind.boss + ' ' + BOSS_SUR[(rng() * BOSS_SUR.length) | 0] + BOSS_GIV[(rng() * BOSS_GIV.length) | 0];
     return {
       title: c[1] + '討伐戰',
-      general: { name: kind.boss + ' ' + BOSS_SUR[(rng() * BOSS_SUR.length) | 0] + BOSS_GIV[(rng() * BOSS_GIV.length) | 0], hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
+      boss: boss ? boss.o[0] : null,
+      general: boss ? { name: boss.o[0], hp: boss.o[1], war: boss.o[2], int: boss.o[3], lead: boss.o[4], beard: boss.o[5] }
+                    : { name: bossName, hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
       units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
       gold: Math.round((40 + 25 * tier + 4 * own) * heat), exp: Math.round((70 + 40 * tier + 7 * own) * heat), heat: heat,
       drops: null, camp: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1))
     };
   }
   function campCleared(w, k) {
-    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 3;
+    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 3; c.boss = null;
     say(w, '討伐了' + CAMPS[k][1] + '！', 'good');
   }
   function owned(w) { return w.owner.filter(function (o) { return o === 'player'; }).length; }
@@ -250,7 +294,17 @@
   function tick(w) {
     var R = S.random, out = { gold: 0, lost: null, news: [] };
     w.turn++; fix(w);
-    w.camps.forEach(function (c) { c.heat = Math.max(0, c.heat - 0.5); });
+    w.camps.forEach(function (c) { c.heat = Math.max(0, c.heat - 0.5); if (c.boss && c.bossUntil <= w.turn) c.boss = null; });
+    // 敗走的名將 (沒有投降的) 偶爾流落到野外，帶著招牌裝備盤據一座賊寨幾個月
+    if (R() < 0.12) {
+      var roam = Object.keys(SIG).filter(function (nm) { return w.fallen[nm] && !(w.joined || {})[nm] && !w.camps.some(function (c) { return c.boss === nm; }); });
+      var free = w.camps.map(function (c, k) { return k; }).filter(function (k) { return !w.camps[k].boss; });
+      if (roam.length && free.length) {
+        var nm = roam[(R() * roam.length) | 0], ck = free[(R() * free.length) | 0];
+        w.camps[ck].boss = nm; w.camps[ck].bossUntil = w.turn + 5; w.camps[ck].until = Math.min(w.camps[ck].until, w.turn);
+        say(w, '傳聞敗走的' + nm + '流落到' + CAMPS[ck][1] + '，聚眾自立！', 'big');
+      }
+    }
     w.owner.forEach(function (o, i) { if (o === 'player') out.gold += 4 + NODES[i][4] * 4; });
     // 來犯的敵軍：期限到了還沒迎戰，那座城就失守
     if (w.threat) {
@@ -487,6 +541,7 @@
       var x = px(c[2]), y = py(c[3]), open = campOpen(w, k), near = campNear(w, k);
       g.globalAlpha = open ? 1 : 0.45;
       if (ui.sel === CAMP0 + k) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 16 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
+      if (w.camps[k].boss && open) { g.fillStyle = '#ff5040'; g.font = 'bold 12px sans-serif'; g.fillText('★', x + 10, y - 10); }
       if (near && open) { g.strokeStyle = 'rgba(255,170,60,0.95)'; g.lineWidth = 2; g.setLineDash([3, 3]); g.beginPath(); g.arc(x, y - 4, 13, 0, 6.283); g.stroke(); g.setLineDash([]); }
       if (ICONS.complete && ICONS.naturalWidth) g.drawImage(ICONS, 80, 16, 16, 16, x - 10, y - 14, 20, 20);
       else { g.fillStyle = '#a07040'; g.beginPath(); g.moveTo(x - 8, y + 4); g.lineTo(x, y - 10); g.lineTo(x + 8, y + 4); g.fill(); }
@@ -540,6 +595,7 @@
   S.FACTIONS = F;
   S.World = {
     W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F, CAMPS: CAMPS, CAMP_KINDS: CAMP_KINDS, CAMP0: CAMP0,
+    SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
     monthText: monthText, draw: draw, at: at,

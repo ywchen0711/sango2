@@ -191,10 +191,47 @@
     { type: 'cavalry', name: S.t('西涼鐵騎長') },
     { type: 'spear', name: S.t('陷陣營都伯') }
   ];
-  S.makeExplore = function (stageIdx, rng, diff, geo) {
+  // ---- 探索地圖的主題：討伐點、探索點各有特色 (攻城外圍是 fortress)；數量類的倍率會再依地圖面積縮放 ----
+  // area：地面畫法 grass / cave；forest swamp lake rock ruins：地貌倍率；mazes：迷宮數；ring：敵將據點有沒有城牆
+  // camps animals：敵營、野獸倍率；brutes：強敵數；chests pois shrines wanderers：寶箱、探索點、神壇、流浪武者倍率；poiW：探索點種類權重
+  var PW = function (g, s, r, sp, d, m) { return [['gold', g], ['stele', s], ['rack', r], ['spring', sp], ['dig', d], ['mimic', m]]; };
+  S.EXPLORE_THEMES = {
+    fortress: { name: '外圍甕城', cols: 180, rows: 120, area: 'grass', forest: 1, swamp: 1, lake: 1, rock: 1, ruins: 6, mazes: 1, ring: true, river: null,
+                camps: 1, animals: 1, brutes: null, chests: 1, pois: 1, shrines: 1, wanderers: 1, caves: 1 },
+    bandit:   { name: '山賊寨', cols: 130, rows: 90, rock: 1.8, forest: 0.8, lake: 0.4, ruins: 4, ring: true, river: false, camps: 1.3, animals: 0.6, brutes: 2,
+                poiW: PW(3, 1, 3, 1, 3, 2) },
+    steppe:   { name: '草原營地', cols: 150, rows: 90, rock: 0.25, forest: 0.15, swamp: 0, lake: 0.5, ruins: 1, mazes: 0, ring: true, river: false, camps: 1.2, animals: 1.8, brutes: 2,
+                poiW: PW(4, 1, 2, 2, 2, 1), wanderers: 1.5 },
+    yellow:   { name: '黃巾據點', cols: 130, rows: 90, rock: 0.8, forest: 0.6, ruins: 14, ring: true, river: false, camps: 1.3, animals: 0.4, brutes: 2,
+                poiW: PW(2, 3, 2, 1, 2, 2), shrines: 1.6 },
+    jungle:   { name: '南蠻叢林', cols: 130, rows: 90, rock: 0.5, forest: 3.2, swamp: 2.5, lake: 0.8, ruins: 2, ring: false, river: false, camps: 1.1, animals: 2.2, brutes: 3,
+                poiW: PW(2, 1, 1, 3, 3, 2) },
+    water:    { name: '水寨', cols: 140, rows: 90, rock: 0.5, forest: 0.6, swamp: 1.2, lake: 5, ruins: 3, ring: true, river: true, camps: 1.2, animals: 0.6, brutes: 2,
+                poiW: PW(2, 1, 2, 2, 4, 2) },
+    cave:     { name: '山洞', cols: 110, rows: 76, area: 'cave', rock: 4.2, forest: 0, swamp: 0, lake: 0.5, ruins: 0, mazes: 1, ring: false, river: false, camps: 1, animals: 1.2, brutes: 2,
+                poiW: PW(3, 1, 2, 2, 4, 2), caves: 0, shrines: 0.6, chests: 1.3 },
+    tomb:     { name: '古墓', cols: 100, rows: 70, area: 'cave', rock: 2.5, forest: 0, swamp: 0, lake: 0, ruins: 3, mazes: 4, ring: false, river: false, camps: 1, animals: 0, brutes: 2,
+                poiW: PW(1, 2, 3, 0, 4, 4), caves: 0, chests: 1.8, shrines: 0.6 },
+    mine:     { name: '礦坑', cols: 110, rows: 76, area: 'cave', rock: 3.6, forest: 0, swamp: 0, lake: 0.3, ruins: 0, mazes: 1, ring: false, river: false, camps: 1.2, animals: 0.5, brutes: 2,
+                poiW: PW(7, 1, 2, 1, 3, 1), caves: 0, pois: 1.5 },
+    ruins:    { name: '古戰場', cols: 140, rows: 90, rock: 0.7, forest: 0.4, swamp: 0.6, ruins: 16, mazes: 0, ring: false, river: false, camps: 1.3, animals: 0.5, brutes: 3,
+                poiW: PW(2, 2, 6, 1, 3, 1), pois: 1.4 },
+    temple:   { name: '古寺', cols: 120, rows: 84, rock: 1.4, forest: 1.5, lake: 0.6, ruins: 5, ring: true, river: false, camps: 0.9, animals: 0.8, brutes: 1,
+                poiW: PW(1, 5, 2, 3, 1, 1), shrines: 1.6, pois: 1.2 },
+    spring:   { name: '仙山', cols: 120, rows: 84, rock: 2.6, forest: 1.4, lake: 2, ruins: 1, mazes: 0, ring: false, river: false, camps: 0.6, animals: 2, brutes: 2,
+                poiW: PW(1, 2, 1, 6, 2, 0), shrines: 1.4 },
+    hermit:   { name: '深山', cols: 120, rows: 84, rock: 2.2, forest: 2, lake: 1, ruins: 1, mazes: 1, ring: false, river: false, camps: 0.7, animals: 1.5, brutes: 1,
+                poiW: PW(1, 5, 2, 2, 1, 1), wanderers: 2.5 },
+    caravan:  { name: '商路', cols: 150, rows: 84, rock: 0.6, forest: 0.4, swamp: 0.3, lake: 0.6, ruins: 3, mazes: 0, ring: false, river: false, camps: 1.2, animals: 1, brutes: 2,
+                poiW: PW(5, 1, 4, 1, 2, 1), wanderers: 2, chests: 1.3 }
+  };
+  S.makeExplore = function (stageIdx, rng, diff, geo, opts) {
     rng = rng || S.random;
     var D = S.DIFFICULTIES[diff || 'normal'];
-    var E = S.EXPLORE, W = E.COLS, H = E.ROWS, st = S.STAGES[stageIdx];
+    var TH = Object.assign({}, S.EXPLORE_THEMES.fortress, S.EXPLORE_THEMES[(opts && opts.theme) || 'fortress'] || {});
+    var E = S.EXPLORE, W = TH.cols, H = TH.rows, st = S.STAGES[stageIdx];
+    var AK = W * H / (E.COLS * E.ROWS);   // 面積比：小地圖的數量跟著縮小
+    function nOf(base, mul) { return Math.max(0, Math.round(base * (mul == null ? 1 : mul) * AK)); }
     var ilvl = stageIdx + 1 + D.ilvl;
     var T = tools(rng, W, H), ri = T.ri, cheb = T.cheb;
     var g = T.grid('.');
@@ -213,16 +250,16 @@
     // ---- 地貌 ----
     // 森林 (裡面偶爾有樹木擋路)
     // 南方森林、沼澤多；北方 (south 小) 才有冰原
-    var nForest = Math.round(5 + 10 * south), nSwamp = Math.round(1 + 5 * south), nIce = south < 0.25 ? 2 : 0;
+    var nForest = nOf(5 + 10 * south, TH.forest), nSwamp = nOf(1 + 5 * south, TH.swamp), nIce = south < 0.25 && TH.area !== 'cave' && TH.forest ? 2 : 0;
     for (i = 0; i < nForest; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 3 + rng() * 4, function () { return rng() < 0.14 ? 'T' : 'f'; }, notKey(7));
     for (i = 0; i < nSwamp; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 2.5 + rng() * 3, 's', notKey(8));
     for (i = 0; i < nIce; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 3 + rng() * 4, 'i', notKey(8));
     // 熔岩 (第 4 關以後)
-    if (stageIdx >= 3) for (i = 0; i < 2 + Math.floor(stageIdx / 4); i++) T.blob(g, ri(10, W - 11), ri(10, H - 11), 1.5 + rng() * 2.5, 'l', notKey(12));
+    if (stageIdx >= 3) for (i = 0; i < nOf(2 + Math.floor(stageIdx / 4), TH.area === 'cave' ? 1.5 : 1); i++) T.blob(g, ri(10, W - 11), ri(10, H - 11), 1.5 + rng() * 2.5, 'l', notKey(12));
     // 湖泊
-    for (i = 0; i < 3; i++) T.blob(g, ri(15, W - 16), ri(10, H - 11), 2.5 + rng() * 3, '~', notKey(12));
+    for (i = 0; i < Math.round(3 * TH.lake); i++) T.blob(g, ri(15, W - 16), ri(10, H - 11), 2.5 + rng() * 3, '~', notKey(12));
     // 河流 (兩城之間隔著大河時)：橫在出兵路線中間、和路線垂直，蜿蜒，每隔一段有淺灘
-    if (!geo || geo.river) {
+    if (TH.river === true || (TH.river == null && (!geo || geo.river))) {
       var px = -uy, py = ux, off = ri(-6, 6), fordEvery = ri(16, 22);
       for (var t = -220; t <= 220; t++) {
         if (t % 3 === 0) off = Math.max(-14, Math.min(14, off + ri(-1, 1)));
@@ -236,10 +273,10 @@
       }
     }
     // 岩石群 (山地多)
-    var blobs = Math.round(W * H / 300 * (0.6 + 1.2 * mount));
+    var blobs = Math.round(W * H / 300 * (0.6 + 1.2 * mount) * TH.rock);
     for (i = 0; i < blobs; i++) T.blob(g, ri(2, W - 3), ri(2, H - 3), 1 + rng() * 2.4, '#', notKey(6));
     // 城寨廢墟：矩形城牆，每面牆留缺口
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < TH.ruins; i++) {
       var rw = ri(7, 14), rh = ri(6, 10), rx0 = ri(3, W - rw - 4), ry0 = ri(3, H - rh - 4);
       if (nearKey(rx0 + rw / 2, ry0 + rh / 2, 12)) continue;
       for (x = rx0; x < rx0 + rw; x++) { g[ry0][x] = '#'; g[ry0 + rh - 1][x] = '#'; }
@@ -250,17 +287,21 @@
       g[gy][rx0] = g[gy + 1][rx0] = '.'; g[gy][rx0 + rw - 1] = g[gy + 1][rx0 + rw - 1] = '.';
     }
     // 野外的迷宮：一座小迷宮，最深處有寶箱
-    var mzCw = 7, mzCh = 5, mzCell = 3, mzW = mzCw * mzCell + 1, mzH = mzCh * mzCell + 1;
-    var mx = ri(25, W - mzW - 25), my = ri(20, H - mzH - 20);
-    var mazeEnds = T.maze(g, mx, my, mzCw, mzCh, mzCell);
-    g[my + 1][mx] = g[my + 2][mx] = '.';   // 入口 (左上)
+    var mzCw = 7, mzCh = 5, mzCell = 3, mzW = mzCw * mzCell + 1, mzH = mzCh * mzCell + 1, mazeEnds = [];
+    for (var mz = 0; mz < TH.mazes; mz++) {   // 古墓有好幾座迷宮
+      var mx = ri(12, W - mzW - 12), my = ri(10, H - mzH - 10);
+      if (nearKey(mx + mzW / 2, my + mzH / 2, 16)) continue;
+      var ends = T.maze(g, mx, my, mzCw, mzCh, mzCell);
+      g[my + 1][mx] = g[my + 2][mx] = '.';   // 入口 (左上)
+      if (!mazeEnds.length) mazeEnds = ends; else if (ends.length) mazeEnds.push(ends[0]);
+    }
     // 敵將據點 = 外圍甕城：一圈城牆，城門朝著我軍來的方向；起點與甕城周圍清空
     for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) if (nearKey(x, y, 5) && g[y][x] !== '#') g[y][x] = '.';
     var gvx = start.x - boss.x, gvy = start.y - boss.y, gateX = Math.abs(gvx) * 1.5 >= Math.abs(gvy);   // 城門開在哪一面
     for (y = boss.y - 9; y <= boss.y + 9; y++) for (x = boss.x - 9; x <= boss.x + 9; x++) {
       if (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1) continue;
       var r = cheb(x, y, boss.x, boss.y);
-      if (r <= 5) g[y][x] = '.';
+      if (r <= 5 || !TH.ring) { if (r <= 6) g[y][x] = '.'; }   // 沒有城牆的主題：首領身邊清出一塊空地
       else if (r === 6) {
         var onGate = gateX ? (Math.sign(x - boss.x) === Math.sign(gvx) && Math.abs(x - boss.x) === 6 && Math.abs(y - boss.y) <= 1)
                            : (Math.sign(y - boss.y) === Math.sign(gvy) && Math.abs(y - boss.y) === 6 && Math.abs(x - boss.x) <= 1);
@@ -305,7 +346,7 @@
       });
       return id;
     }
-    var nCamps = Math.round(E.CAMPS[0] + stageIdx * E.CAMPS[1]), centers = [];
+    var nCamps = nOf(E.CAMPS[0] + stageIdx * E.CAMPS[1], TH.camps), centers = [];
     for (i = 0; i < nCamps; i++) {
       var c = P.spot(rng, avoid.concat(centers.map(function (cc) { return { x: cc.x, y: cc.y, gap: 15 }; })));
       if (!c) break;
@@ -318,7 +359,7 @@
     var animalAvoid = [{ x: start.x, y: start.y, gap: 14 }, { x: boss.x, y: boss.y, gap: 12 }];
     [['wolf', 2], ['boar', 3], ['bear', (stageIdx >= 1 ? 1 : 0) + (stageIdx >= 4 ? 1 : 0)], ['deer', 2],
      ['snake', 2], ['tiger', (stageIdx >= 3 ? 1 : 0) + (stageIdx >= 7 ? 1 : 0)]].forEach(function (a) {
-      for (var j = 0; j < a[1]; j++) {
+      for (var j = 0; j < nOf(a[1], TH.animals); j++) {
         var p = P.spot(rng, animalAvoid);
         if (!p) return;
         animalAvoid.push({ x: p.x, y: p.y, gap: 10 });
@@ -330,12 +371,12 @@
     });
 
     // 強敵：落單的超強敵人，守在出兵路線附近 (直線過去會撞上)；只有靠得很近才會出手、也不會追遠，可以繞路避開
-    var brutes = [], nBrute = Math.min(6, 3 + Math.floor(stageIdx / 3));
+    var brutes = [], nBrute = TH.brutes != null ? TH.brutes + Math.floor(stageIdx / 4) : Math.min(6, 3 + Math.floor(stageIdx / 3));
     for (i = 0; i < nBrute * 6 && brutes.length < nBrute; i++) {
       var f0 = 0.22 + 0.56 * (brutes.length + rng()) / nBrute, side = (rng() < 0.5 ? -1 : 1) * (4 + rng() * 8);   // 在路線旁 4~12 格：擋路但留得出繞道的空間
       var bx = Math.round(start.x + (boss.x - start.x) * f0 - uy * side), by = Math.round(start.y + (boss.y - start.y) * f0 + ux * side);
       if (bx <= 1 || by <= 1 || bx >= W - 2 || by >= H - 2 || !P.okCell(bx, by)) continue;
-      if (cheb(bx, by, start.x, start.y) < 22 || cheb(bx, by, boss.x, boss.y) < 14) continue;
+      if (cheb(bx, by, start.x, start.y) < Math.min(22, W / 6) || cheb(bx, by, boss.x, boss.y) < Math.min(14, W / 9)) continue;
       if (brutes.some(function (b) { return cheb(b.x, b.y, bx, by) < 14; })) continue;
       var def2 = S.BRUTES[Math.floor(rng() * S.BRUTES.length)];
       P.take(bx, by);
@@ -348,20 +389,22 @@
     var chests = [];
     if (mazeEnds.length && P.okCell(mazeEnds[0].x, mazeEnds[0].y)) { P.take(mazeEnds[0].x, mazeEnds[0].y); chests.push({ x: mazeEnds[0].x, y: mazeEnds[0].y, loot: true, quality: 'rare' }); }
     var chestAvoid = [{ x: start.x, y: start.y, gap: 12 }];
-    while (chests.length < E.CHESTS + 1) {
+    var nChest = Math.round(E.CHESTS * (TH.chests || 1) * Math.sqrt(AK)), nLoot = Math.round(E.LOOT_CHESTS * (TH.chests || 1) * Math.sqrt(AK));
+    while (chests.length < nChest + 1) {
       var q2 = P.spot(rng, chestAvoid.concat(chests.map(function (cc) { return { x: cc.x, y: cc.y, gap: 8 }; })));
       if (!q2) break;
       P.take(q2.x, q2.y);
-      chests.push({ x: q2.x, y: q2.y, loot: chests.length <= E.LOOT_CHESTS });
+      chests.push({ x: q2.x, y: q2.y, loot: chests.length <= nLoot });
     }
 
     // 其他探索點 (和寶箱一起放在 chests，用 poi 區分)
     // 依權重做一袋 (保證各種都有)，再洗牌
-    var poiTot = E.POI_WEIGHTS.reduce(function (a, p) { return a + p[1]; }, 0), nPoi = 0, bag = [];
-    E.POI_WEIGHTS.forEach(function (p) { for (var b = 0; b < Math.round(p[1] / poiTot * E.POIS); b++) bag.push(p[0]); });
-    while (bag.length < E.POIS) bag.push(E.POI_WEIGHTS[bag.length % E.POI_WEIGHTS.length][0]);
+    var PWS = (TH.poiW || E.POI_WEIGHTS).filter(function (p) { return p[1] > 0; }), NP = Math.round(E.POIS * (TH.pois || 1) * Math.sqrt(AK));
+    var poiTot = PWS.reduce(function (a, p) { return a + p[1]; }, 0), nPoi = 0, bag = [];
+    PWS.forEach(function (p) { for (var b = 0; b < Math.round(p[1] / poiTot * NP); b++) bag.push(p[0]); });
+    while (bag.length < NP) bag.push(PWS[bag.length % PWS.length][0]);
     for (var bi = bag.length - 1; bi > 0; bi--) { var bj = Math.floor(rng() * (bi + 1)), bt = bag[bi]; bag[bi] = bag[bj]; bag[bj] = bt; }
-    while (nPoi < E.POIS) {
+    while (nPoi < bag.length) {
       var q4 = P.spot(rng, chestAvoid.concat(chests.map(function (cc) { return { x: cc.x, y: cc.y, gap: 7 }; })));
       if (!q4) break;
       P.take(q4.x, q4.y);
@@ -370,7 +413,7 @@
     }
 
     // 神壇
-    var shrines = [], kinds = S.pickDistinct(S.SHRINE_KEYS, E.SHRINES, rng);
+    var shrines = [], kinds = S.pickDistinct(S.SHRINE_KEYS, Math.min(S.SHRINE_KEYS.length, Math.max(0, Math.round(E.SHRINES * TH.shrines * Math.sqrt(AK)))), rng);
     while (shrines.length < kinds.length) {
       var q3 = P.spot(rng, [{ x: start.x, y: start.y, gap: 15 }].concat(shrines.map(function (cc) { return { x: cc.x, y: cc.y, gap: 18 }; })));
       if (!q3) break;
@@ -387,7 +430,7 @@
       plc.take(p.x, p.y);
       spawns.push({ type: S.CLASSES[sol.cls].type, x: p.x, y: p.y, camp: 1000 + campSeq++, wanderer: sol, area: area });
     }
-    var nW = ri(E.WANDERERS[0], E.WANDERERS[1]), wSpots = [];
+    var nW = Math.round(ri(E.WANDERERS[0], E.WANDERERS[1]) * TH.wanderers * Math.sqrt(AK)), wSpots = [];
     for (i = 0; i < nW; i++) {
       var q4 = P.spot(rng, [{ x: start.x, y: start.y, gap: 18 }, { x: boss.x, y: boss.y, gap: 14 }]
         .concat(centers.map(function (cc) { return { x: cc.x, y: cc.y, gap: 8 }; }))
@@ -398,8 +441,8 @@
     }
 
     // ---- 洞穴 / 地下迷宮 ----
-    var areas = [{ name: S.t('野外'), theme: 'grass', cols: W, rows: H, chests: chests, shrines: shrines, portals: [] }];
-    var nCaves = ri(E.CAVES[0], E.CAVES[1]), caveSpots = [];
+    var areas = [{ name: TH.name || S.t('野外'), theme: TH.area, cols: W, rows: H, chests: chests, shrines: shrines, portals: [] }];
+    var nCaves = Math.round(ri(E.CAVES[0], E.CAVES[1]) * TH.caves * Math.sqrt(AK)), caveSpots = [];
     for (i = 0; i < nCaves; i++) {
       var ent = P.spot(rng, [{ x: start.x, y: start.y, gap: 16 }, { x: boss.x, y: boss.y, gap: 16 }]
         .concat(caveSpots.map(function (cc) { return { x: cc.x, y: cc.y, gap: 30 }; })));

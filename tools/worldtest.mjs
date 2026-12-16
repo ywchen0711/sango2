@@ -39,7 +39,7 @@ await page.evaluate(() => Sango.game.onOver(0)); await wait(500);
 const hr = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
 ok(/討伐了黑山賊寨/.test(hr), 'a won hunt: ' + hr.slice(0, 100));
 const wc = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { c: p.world.camps[0], owned: Sango.World.owned(p.world), turn: p.world.turn }; });
-ok(wc.owned === 1 && wc.c.until > wc.turn && wc.c.heat > 0, 'no city taken, the camp rests until month ' + wc.c.until);
+ok(wc.owned === 1 && wc.c.until <= wc.turn && wc.c.heat > 0, 'no city taken, the camp can be hunted again right away (heat ' + wc.c.heat + ')');
 await page.click('#btn-camp'); await wait(500);
 // signature gear: a wandering 馬超 in 黑山賊寨 drops 西涼虎頭槍 the first time; the panel lists his gear
 await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); const c = p.world.camps[0]; c.boss = '馬超'; c.bossUntil = p.world.turn + 5; c.until = 0; localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
@@ -160,7 +160,7 @@ const ex = await page.evaluate(async () => {
     if (document.querySelector('#detail')) document.querySelector('[data-closedetail]').click();
     else { kind = 'ambush'; Sango.game.onOver(0); await new Promise(r => setTimeout(r, 80)); document.querySelector('#btn-camp').click(); await new Promise(r => setTimeout(r, 80)); }
     const after = P();
-    out.push({ site: s[1], kind, rested: after.world.sites[k].until > after.world.turn, month: after.world.turn > before.world.turn,
+    out.push({ site: s[1], kind, theme: kind === 'ambush' ? Sango.currentBattle.areas[0].name : '', rested: after.world.sites[k].visits === before.world.sites[k].visits + 1 && after.world.sites[k].until <= after.world.turn, month: after.world.turn > before.world.turn,
       gain: after.items.length > before.items.length || after.gold > before.gold || after.exp > before.exp || after.soldiers.length > before.soldiers.length ||
             Object.keys(after.general).some(q => after.general[q] !== before.general[q]) || /什麼也沒找到/.test(document.body.textContent) });
     if (out.length >= 6) break;
@@ -168,7 +168,7 @@ const ex = await page.evaluate(async () => {
   return out;
 });
 console.log('     ', JSON.stringify(ex).slice(0, 700));
-ok(ex.length > 0 && ex.every(e => typeof e === 'object' && e.rested && e.month), 'exploring sites passes a month and the site rests: ' + ex.length + ' sites');
+ok(ex.length > 0 && ex.every(e => typeof e === 'object' && e.kind === 'ambush' && e.rested && e.month && e.gain), 'exploring a site opens its themed explore map; winning gives treasure, passes a month and it can be explored again: ' + ex.length + ' sites');
 ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
 console.log(fails ? fails + ' failed' : 'all passed');
 await browser.close(); process.exit(fails ? 1 : 0);

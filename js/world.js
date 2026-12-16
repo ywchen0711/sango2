@@ -119,6 +119,8 @@
   LINKS.forEach(function (l) { var a = BYID[l[0]], b = BYID[l[1]]; ADJ[a].push(b); ADJ[b].push(a); });
 
   // ---- 野外討伐點：可以重複討伐 (不會佔領)，打完過幾個月又會聚集。[id, 名字, 經度, 緯度, 種類, 鄰近的城] ----
+  // 討伐點、探索點的探索地圖主題 (explore.js 的 S.EXPLORE_THEMES)
+  var CAMP_THEME = { bandit: 'bandit', raider: 'steppe', yellow: 'yellow', nanman: 'jungle', pirate: 'water' };
   var CAMP_KINDS = {
     bandit: { name: '山賊', boss: '山賊頭目', units: ['spear', 'spear', 'archer', 'assassin', 'cavalry', 'spear'] },
     yellow: { name: '黃巾餘黨', boss: '黃巾渠帥', units: ['sorcerer', 'spear', 'spear', 'archer', 'sorcerer'] },
@@ -340,7 +342,7 @@
                     : { name: bossName, hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
       units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
       gold: Math.round((40 + 25 * tier + 4 * own) * heat), exp: Math.round((70 + 40 * tier + 7 * own) * heat), heat: heat,
-      drops: null, camp: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
+      drops: null, camp: k, theme: CAMP_THEME[c[4]] || 'bandit', faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
       field: battlefield([NODES[w.at][2], NODES[w.at][3]], [c[2], c[3]], 0, null, 0, k * 7919 + w.turn * 131 + 5)
     };
   }
@@ -348,7 +350,7 @@
   function siteOpen(w, k) { fix(w); return w.sites[k].until <= w.turn; }
   function siteNear(w, k) { var l = SITES[k][5]; return l.indexOf(w.at) >= 0 || ADJ[w.at].some(function (j) { return w.owner[j] === 'player' && l.indexOf(j) >= 0; }); }
   function siteTier(k) { var t = 0; SITES[k][5].forEach(function (i) { t += NODES[i][4]; }); return Math.max(1, Math.round(t / SITES[k][5].length)); }
-  function siteVisited(w, k) { fix(w); var s = w.sites[k]; s.visits++; s.until = w.turn + 6 + Math.floor(S.random() * 7); }
+  function siteVisited(w, k) { fix(w); var s = w.sites[k]; s.visits++; s.until = w.turn; }   // 可以重複探索
   // 探索遇到的伏兵：比討伐點強一點，打贏有稀有裝備
   function siteStage(w, k) {
     fix(w);
@@ -358,16 +360,16 @@
     for (var i = 0; i < count; i++) units.push(kind.units[i < kind.units.length ? i : (rng() * kind.units.length) | 0]);
     var base = (48 + tier * 7 + own * 0.6) * statMul(tier, own, false), st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
     return {
-      title: c[1] + '遭遇戰',
+      title: c[1] + '探索',
       general: { name: kind.boss + ' ' + BOSS_SUR[(rng() * BOSS_SUR.length) | 0] + BOSS_GIV[(rng() * BOSS_GIV.length) | 0], hp: st(5), war: st(7), int: st(-12), lead: st(-3), beard: ['#201810', '#403020', null][(rng() * 3) | 0] },
       units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
       gold: 50 + 30 * tier + 5 * own, exp: 80 + 45 * tier + 8 * own, heat: 1,
-      drops: [{ quality: 'rare' }], site: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
+      drops: [{ quality: 'rare' }], site: k, theme: c[4], faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
       field: battlefield([NODES[w.at][2], NODES[w.at][3]], [c[2], c[3]], 0, null, 0, seed)
     };
   }
   function campCleared(w, k) {
-    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 2; c.boss = null;
+    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn; c.boss = null;   // 可以馬上再討伐 (獎勵會因為最近打過而打折)
     say(w, '討伐了' + CAMPS[k][1] + '！', 'good');
   }
   function owned(w) { return w.owner.filter(function (o) { return o === 'player'; }).length; }

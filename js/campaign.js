@@ -1147,7 +1147,8 @@
   function campPanel(k) {
     var w = world(), c = W.CAMPS[k], kind = W.CAMP_KINDS[c[4]], st = W.campStage(w, k), open = W.campOpen(w, k), near = W.campNear(w, k), h;
     h = '<div class="wbox"><h3>⛺ ' + c[1] + ' <small>' + kind.name + ' ' + stars(W.campTier(k)) + '</small></h3>' +
-      '<p class="muted small">野外的討伐點：打贏不會佔領，可以反覆來練功、撿裝備。附近的城：' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '</p>';
+      '<p class="muted small">野外的討伐點：打贏不會佔領，可以一再回來練功、撿裝備（剛打過的話獎勵會少一點）。附近的城：' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '</p>' +
+      '<p class="small">探索地圖：<b>' + (S.EXPLORE_THEMES[st.theme] || {}).name + '</b>（' + siteFeature(st.theme) + '）</p>';
     if (!open) return h + '<p>已經討伐過了，大約 ' + (w.camps[k].until - w.turn) + ' 個月後又會聚集。</p></div>';
     h += '<p>首領 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (q) { return S.STAT_NAMES[q] + st.general[q]; }).join(' ') + '）<br>' +
       '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (q) { var n = st.units.filter(function (u) { return u === q; }).length; return n ? unitName(q) + '×' + n : ''; }).filter(Boolean).join(' ') +
@@ -1169,29 +1170,35 @@
     mine:    [['gold', 55], ['item', 15, 'magic'], ['ambush', 25], ['none', 5]],
     caravan: [['gold', 20], ['item', 35, 'rare'], ['recruit', 25], ['exp', 20]]
   };
+  // 探索地圖主題的特色 (給玩家看)
+  function siteFeature(theme) {
+    return { tomb: '陰暗的墓道、好幾座迷宮，寶箱多但小心寶箱怪', cave: '岩洞地形，到處是埋藏的寶物和野獸', mine: '岩洞地形，很多金礦脈',
+             ruins: '散落的廢墟，很多兵器架', temple: '有城牆的寺院，很多古碑和神壇', spring: '山多水多，很多靈泉和野獸',
+             hermit: '深山裡有很多流浪武者和古碑', caravan: '開闊的商路，很多金礦、兵器架和流浪武者',
+             bandit: '山寨有柵欄城牆，岩石多', steppe: '開闊的草原，狼群和馬賊多', yellow: '大片廢墟，神壇和古碑多',
+             jungle: '茂密的叢林和沼澤，毒蛇猛虎多', water: '湖泊河流交錯，要找淺灘過河' }[theme] || '';
+  }
   var OUT_NAME = { item: '寶物', items: '一堆裝備', gold: '金錢', exp: '經驗', stat: '主將能力', recruit: '投奔的武將', ambush: '伏兵', none: '一無所獲' };
   function sitePanel(k) {
     var w = world(), c = W.SITES[k], K = W.SITE_KINDS[c[4]], open = W.siteOpen(w, k), near = W.siteNear(w, k);
     var outs = SITE_OUT[c[4]], tot = outs.reduce(function (a, o) { return a + o[1]; }, 0);
+    outs = outs.filter(function (o) { return o[0] !== 'ambush' && o[0] !== 'none'; }); tot = outs.reduce(function (a, o) { return a + o[1]; }, 0);
+    var TH = S.EXPLORE_THEMES[c[4]] || {}, st = W.siteStage(w, k);
     var h = '<div class="wbox"><h3>' + K.ch + ' ' + c[1] + ' <small>' + K.name + ' ' + stars(W.siteTier(k)) + '</small></h3>' +
       '<p class="muted small">' + K.desc + '。附近的城：' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '</p>' +
-      '<p class="small">可能的結果：' + outs.map(function (o) { return (o[0] === 'item' ? (S.QUALITIES[o[2]] || {}).name + OUT_NAME.item : OUT_NAME[o[0]]) + ' ' + Math.round(o[1] / tot * 100) + '%'; }).join('、') + '</p>';
-    if (!open) return h + '<p>最近才探索過，大約 ' + (w.sites[k].until - w.turn) + ' 個月後再來看看。</p></div>';
+      '<p class="small">探索地圖：<b>' + (TH.name || K.name) + '</b>（' + siteFeature(c[4]) + '）<br>深處的首領 <b>' + esc(st.general.name) + '</b>　敵軍 ' + st.units.length + ' 隊　Lv' + st.lv.spear + '</p>' +
+      '<p class="small">打倒首領：必得稀有裝備＋首領守著的寶物（' + outs.map(function (o) { return (o[0] === 'item' ? (S.QUALITIES[o[2]] || {}).name + OUT_NAME.item : OUT_NAME[o[0]]) + ' ' + Math.round(o[1] / tot * 100) + '%'; }).join('、') + '）' +
+        (w.sites[k].visits ? '<br><small class="muted">已探索 ' + w.sites[k].visits + ' 次，可以一再回來</small>' : '') + '</p>';
     if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能去探索</p></div>';
-    return h + '<div class="go-btns"><button class="primary big" data-act="explore" data-node="' + (W.SITE0 + k) + '">🔍 前往探索（一個月）</button></div>' +
-      (K.foe ? '<small class="muted">可能遇到伏兵：打贏才能拿到東西（必掉稀有裝備）</small>' : '') + '</div>';
+    return h + '<div class="go-btns"><button class="primary big" data-act="explore" data-node="' + (W.SITE0 + k) + '">🔍 前往探索（一個月）</button></div></div>';
   }
-  function exploreSite(k) {
-    var w = world(), c = W.SITES[k], K = W.SITE_KINDS[c[4]], ar = playerArmy().procs, tier = W.siteTier(k), own = W.owned(w);
-    var outs = SITE_OUT[c[4]], r = Math.random() * outs.reduce(function (a, o) { return a + o[1]; }, 0), o = outs[outs.length - 1];
+  // 探索點打贏後，首領守著的寶物：依探索點的種類抽一項 (伏兵、一無所獲除外)；主將能力每個探索點最多加 3 次
+  function siteTreasure(k) {
+    var w = world(), c = W.SITES[k], ar = playerArmy().procs, tier = W.siteTier(k), own = W.owned(w);
+    var outs = SITE_OUT[c[4]].filter(function (o) { return o[0] !== 'ambush' && o[0] !== 'none' && (o[0] !== 'stat' || (w.sites[k].visits || 0) <= 3); });
+    var r = Math.random() * outs.reduce(function (a, o) { return a + o[1]; }, 0), o = outs[outs.length - 1];
     for (var q = 0; q < outs.length; q++) { r -= outs[q][1]; if (r < 0) { o = outs[q]; break; } }
     var ilvl = stageIlvl(Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)));
-    if (o[0] === 'ambush') {
-      W.siteVisited(w, k);
-      campMsg = '在' + c[1] + '遇到伏兵！';
-      fight(W.siteStage(w, k), false);
-      return;
-    }
     var lines = [], items = [];
     function item(qual) { items.push(S.makeItem({ ilvl: ilvl, quality: qual, mf: ar.mf })); }
     if (o[0] === 'item') item(o[2]);
@@ -1210,18 +1217,8 @@
     }
     else lines.push('什麼也沒找到…');
     if (items.length && Math.random() < (ar.df || 0) / 100) { item('magic'); lines.push('🍀 掉寶率：多找到一件'); }
-    items.forEach(function (it) { profile.items.push(it); var info = S.itemInfo(it); lines.unshift('🎁 得到【' + S.QUALITIES[info.q].name + '】<span class="q-' + info.q + '">' + esc(info.name) + '</span>'); });
-    W.siteVisited(w, k);
-    W.say(w, '探索了' + c[1] + '：' + (items.length ? '找到寶物' : OUT_NAME[o[0]]), items.length || o[0] !== 'none' ? 'good' : '');
-    var notes = passMonth();
-    campMsg = '探索了' + c[1] + '。' + notes.join('，');
-    sfx(items.length ? 'loot_rare' : 'coin');
-    save(); renderCamp();
-    var el = document.createElement('div'); el.id = 'detail'; el.className = 'detail';
-    el.innerHTML = '<div class="detail-box site-result"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>' + K.ch + ' 探索' + c[1] + '</h2>' +
-      lines.map(function (l) { return '<p class="big-line">' + l + '</p>'; }).join('') + '<p class="muted small">' + notes.join('，') + '</p></div>';
-    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-closedetail]')) el.remove(); });
-    campEl.parentNode.appendChild(el);
+    items.forEach(function (it) { profile.items.push(it); var info = S.itemInfo(it); lines.unshift('🎁 寶物【' + S.QUALITIES[info.q].name + '】<span class="q-' + info.q + '">' + esc(info.name) + '</span>（已放進背包）'); });
+    return lines;
   }
   function factionsAndLog() {
     var w = world(), h = '';
@@ -1380,13 +1377,13 @@
     if (act === 'explore') {
       var sk2 = i - W.SITE0;
       if (sk2 < 0 || !W.siteOpen(w, sk2) || !W.siteNear(w, sk2)) return;
-      exploreSite(sk2);
+      fight(W.siteStage(w, sk2), true);   // 探索點：有特色的探索地圖，打倒守在深處的首領就能拿到寶物
       return;
     }
     if (act === 'hunt') {
       var k = i - W.CAMP0;
       if (k < 0 || !W.campOpen(w, k) || !W.campNear(w, k)) return;
-      fight(W.campStage(w, k), false);
+      fight(W.campStage(w, k), true);   // 討伐點：有特色的探索地圖
       return;
     }
     if (act === 'defend' && w.threat && w.threat.node === i && w.at === i) {
@@ -1415,7 +1412,7 @@
   }
   // 外圍甕城的探索地圖：守將身邊的部隊也是武將 (和內城同一批人)
   function outerMap(st) {
-    var ex = S.makeExplore(st.scale, null, diffKey(), st.geo);
+    var ex = S.makeExplore(st.scale, null, diffKey(), st.geo, { theme: st.theme || 'fortress' });
     if (st.node == null) return ex;
     var offs = (W.officers(st, S.stageLevels(st, diffKey()), stageIlvl(st.scale)) || []).map(W.officerPreset), k = 0;
     ex.spawns.forEach(function (sp) {
@@ -1517,7 +1514,7 @@
         lines.push('🏯 攻破了' + node.name + '的外圍甕城！內城的箭塔少了一座');
         lines.push('可以乘勝進攻內城；或先回去整頓，' + OUTER_KEEP + ' 個月內都能直接攻打內城');
       }
-      else if (site) { W.say(w, '擊退了' + node.name + '的伏兵！', 'good'); lines.push('擊退了' + node.name + '的伏兵，找到他們守著的寶物！'); }
+      else if (site) { W.siteVisited(w, st.site); W.say(w, '探索了' + node.name + '！', 'good'); lines.push('打倒了盤據在' + node.name + '深處的首領，找到他守著的寶物！'); lines = lines.concat(siteTreasure(st.site)); }
       else if (camp) { W.campCleared(w, st.camp); lines.push('討伐了' + node.name + '！賊眾四散，幾個月後才會再聚集'); }
       else if (defend) { w.threat = null; W.say(w, '擊退了' + facName(st.faction) + '軍，守住' + node.name + '！', 'good'); lines.push('守住了' + node.name + '！'); }
       else {
@@ -1534,7 +1531,7 @@
       profile.stats.losses++;
       if (defend && w.threat) { var t = w.threat; w.threat = null; w.owner[t.node] = t.f; W.say(w, node.name + '被' + facName(t.f) + '軍攻陷了…', 'bad'); lines.push(node.name + '失守了…');
         var back = W.ADJ[t.node].filter(function (j) { return w.owner[j] === 'player'; })[0]; if (back != null) { w.at = w.from = back; lines.push('我軍退守' + W.node(back).name); } }
-      else lines.push(site ? '被' + node.name + '的伏兵擊退，空手而回' : camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
+      else lines.push(site ? '在' + node.name + '被擊退了，只帶回途中撿到的東西' : camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
     }
     if (exploring) {               // 探索地圖上挖到的金子、古碑的經驗 (輸了也帶得走)
       var found = S.game.getFound(), fg = Math.round(found.gold * (1 + (playerArmy().procs.gf || 0) / 100)), fx = Math.round(found.exp * (1 + expBonus));

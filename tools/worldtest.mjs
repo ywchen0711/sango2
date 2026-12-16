@@ -70,6 +70,21 @@ const pt2 = await page.evaluate(() => { const n = Sango.World.node(Sango.World.B
 await page.mouse.click(pt2[0], pt2[1]); await wait(200);
 await page.evaluate(() => document.querySelector('[data-act="march"]').click()); await wait(1200);
 w = await W(); ok(w.at === 2 && w.turn === 4, 'marching to 涿郡 moves the army and takes a month');
+// money sinks: enhance the weapon, reroll an affix, build walls in 涿郡
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); p.gold = 99999; p.equip.weapon = { q: 'rare', base: 'sword', ilvl: 5, affixes: [{ k: 'war', g: 'prefix', t: 0, v: 2 }], rname: '血月' }; localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
+await page.reload(); await wait(1200);
+await page.evaluate(() => document.querySelector('[data-tab="general"]').click()); await wait(300);
+const war0 = await page.evaluate(() => Sango.itemInfo(JSON.parse(localStorage.getItem('sango2-guest-profile')).equip.weapon).stats.war);
+await page.evaluate(() => document.querySelector('[data-enh="weapon"]').click()); await wait(300);
+const en = await page.evaluate(() => ({ msg: document.querySelector('.msg')?.textContent, it: JSON.parse(localStorage.getItem('sango2-guest-profile')).equip.weapon, war: Sango.itemInfo(JSON.parse(localStorage.getItem('sango2-guest-profile')).equip.weapon).stats.war, gold: JSON.parse(localStorage.getItem('sango2-guest-profile')).gold }));
+ok(en.it.plus === 1 && en.gold < 99999 && en.war > war0, 'enhancing to +1 always works and raises war: ' + en.msg);
+await page.evaluate(() => document.querySelector('[data-wash="weapon:0"]').click()); await wait(300);
+const rr = await page.evaluate(() => [...document.querySelectorAll('.msg')].map(e => e.textContent).join(' | '));
+ok(/洗煉：\d+ → \d+/.test(rr), 'rerolling an affix: ' + rr);
+await page.evaluate(() => document.querySelector('[data-tab="go"]').click()); await wait(500);
+await page.evaluate(() => document.querySelector('[data-fort]').click()); await wait(300);
+const ft = await page.evaluate(() => ({ f: JSON.parse(localStorage.getItem('sango2-guest-profile')).world.forts, side: document.querySelector('#wside').textContent }));
+ok(Object.values(ft.f || {})[0] === 1 && /城防 1 級/.test(ft.side), 'walls built: ' + JSON.stringify(ft.f));
 // conquer a run of cities quickly through the API to check growth, threats, and the end
 const g = await page.evaluate(async () => {
   const out = []; const P = () => JSON.parse(localStorage.getItem('sango2-guest-profile'));

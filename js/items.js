@@ -353,19 +353,20 @@
     function add(src) { STATS.forEach(function (k) { if (src[k]) stats[k] += src[k]; }); }
     if (item.q === 'unique' || item.q === 'set') {
       def = (item.q === 'unique' ? S.UNIQUES : S.SET_ITEMS)[item.id];
-      add(def);
-      return { name: def.name, slot: def.slot, q: item.q, stats: stats, lines: statLines(stats), setId: def.set || null };
+      add(def); plus(stats, item);
+      return { name: plusName(def.name, item), slot: def.slot, q: item.q, stats: stats, lines: statLines(stats), setId: def.set || null };
     }
     var base = S.ITEM_BASES[item.base];
     add(base);
     var names = {}, affixes = [];
-    item.affixes.forEach(function (a) {
+    item.affixes.forEach(function (a, idx) {
       var g = affixGroup(a), tier = S.AFFIXES[g][a.k].tiers[a.t], one = {};
       stats[a.k] += a.v;
       one[a.k] = a.v;
       if (!names[g]) names[g] = tier[0];
-      affixes.push({ group: g, name: tier[0], line: statLines(one)[0] });
+      affixes.push({ group: g, name: tier[0], line: statLines(one)[0], i: idx });
     });
+    plus(stats, item);
     affixes.sort(function (x, y) { return ['prefix', 'infix', 'suffix'].indexOf(x.group) - ['prefix', 'infix', 'suffix'].indexOf(y.group); });
     // 名字：魔法 = 前綴 + 中綴 + 後綴 + 基底 (例：銳利的烈焰猛虎長槍)；稀有 = 隨機名字 + 基底
     if (S.lang === 'en') {          // 英文：Sharp Blazing Iron Sword of the Tiger；稀有：Blood Moon Iron Sword
@@ -376,7 +377,39 @@
     else if (item.q === 'rare') name = item.rname + base.name;
     else if (item.q === 'magic') name = (names.prefix || '') + (names.infix || '') + (names.suffix || '') + base.name;
     else name = base.name;
-    return { name: name, slot: base.slot, q: item.q, stats: stats, lines: statLines(stats), setId: null, affixes: affixes };
+    return { name: plusName(name, item), slot: base.slot, q: item.q, stats: stats, lines: statLines(stats), setId: null, affixes: affixes };
+  };
+
+  // ======================= 強化 (+1 ~ +10) 與洗煉 =======================
+  // 強化：體力 / 武力 / 智力 / 統率每級 +10% (至少 +1)；越高越貴、越容易失敗，+5 以上失敗會掉一級
+  S.MAX_PLUS = 10;
+  S.ENHANCE_RATE = [100, 95, 90, 80, 70, 60, 50, 40, 30, 25];   // 強化到 +1 … +10 的成功率 %
+  function plus(stats, item) {
+    var p = item.plus || 0; if (!p) return;
+    ['hp', 'war', 'int', 'lead'].forEach(function (k) { if (stats[k] > 0) stats[k] += Math.max(p, Math.round(stats[k] * 0.1 * p)); });
+  }
+  function plusName(name, item) { return item.plus ? name + ' +' + item.plus : name; }
+  function baseValue(item) { var p = item.plus; item.plus = 0; var v = S.itemValue(item); item.plus = p; return v; }
+  S.enhanceCost = function (item) { var n = (item.plus || 0) + 1; return Math.round((80 + baseValue(item) * 0.3) * n * n / 10) * 10; };
+  S.enhanceRate = function (item) { return S.ENHANCE_RATE[item.plus || 0] || 0; };
+  // 回傳 'up' / 'fail' / 'down'
+  S.enhance = function (item) {
+    var p = item.plus || 0;
+    if (p >= S.MAX_PLUS) return 'fail';
+    if (S.random() * 100 < S.enhanceRate(item)) { item.plus = p + 1; return 'up'; }
+    if (p >= 5) { item.plus = p - 1; return 'down'; }
+    return 'fail';
+  };
+  // 洗煉：重骰一條詞綴的數值 (同一層級)；25% 機率升到更高的層級 (不超過物品等級)
+  S.rerollCost = function (item) { return Math.round((60 + baseValue(item) * 0.25) / 10) * 10; };
+  S.rerollAffix = function (item, idx) {
+    var a = item.affixes && item.affixes[idx]; if (!a) return null;
+    var g = affixGroup(a), def = S.AFFIXES[g][a.k], old = a.v;
+    if (def.tiers[a.t + 1] && def.tiers[a.t + 1][1] <= item.ilvl && S.random() < 0.25) a.t++;
+    var tier = def.tiers[a.t];
+    var w = def.noWeight || g === 'infix' ? 1 : (S.SLOT_WEIGHT[S.ITEM_BASES[item.base].slot] || 1);
+    a.v = Math.max(1, Math.round(rnd(tier[2], tier[3]) * w));
+    return { from: old, to: a.v };
   };
 
   function statLines(st) {

@@ -192,6 +192,8 @@
     return list.map(function (d) { return d.set ? S.SET_ITEMS[d.set].name : S.UNIQUES[d.unique].name; }).join('、');
   }
 
+  var FORT_HOLD = [0, 0.4, 0.65, 0.85], FORT_UPKEEP = 6;   // 城防 0-3 級：自己守住的機率；每級每月維持費
+
   // ======================= 天下的狀態 =======================
   function create(diff) {
     return {
@@ -306,12 +308,21 @@
       }
     }
     w.owner.forEach(function (o, i) { if (o === 'player') out.gold += 4 + NODES[i][4] * 4; });
+    // 城防的維持費：領地越大、城防越多，開銷越重
+    w.forts = w.forts || {}; out.upkeep = 0;
+    Object.keys(w.forts).forEach(function (i) { if (w.owner[i] !== 'player') delete w.forts[i]; else out.upkeep += w.forts[i] * FORT_UPKEEP; });
+    out.gold -= out.upkeep;
     // 來犯的敵軍：期限到了還沒迎戰，那座城就失守
     if (w.threat) {
       w.threat.left--;
       if (w.threat.left <= 0) {
         var t = w.threat; w.threat = null;
-        if (w.owner[t.node] === 'player' && alive(w, t.f)) {
+        var fl = w.forts[t.node] || 0;
+        if (w.owner[t.node] === 'player' && fl && R() < FORT_HOLD[fl]) {
+          w.forts[t.node] = fl - 1; out.held = t.node;
+          say(w, NODES[t.node][1] + '的守軍靠著城防擊退了' + F[t.f].name + '軍！', 'good');
+        } else if (w.owner[t.node] === 'player' && alive(w, t.f)) {
+          delete w.forts[t.node];
           w.owner[t.node] = t.f; out.lost = t.node;
           say(w, F[t.f].name + '軍攻陷了' + NODES[t.node][1] + '…', 'bad');
         }
@@ -595,6 +606,7 @@
   S.FACTIONS = F;
   S.World = {
     W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F, CAMPS: CAMPS, CAMP_KINDS: CAMP_KINDS, CAMP0: CAMP0,
+    FORT_HOLD: FORT_HOLD, FORT_UPKEEP: FORT_UPKEEP,
     SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,

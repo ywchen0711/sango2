@@ -438,3 +438,5 @@ body.wide main { max-width: 1480px; }
 .credits { font-size: 12px; opacity: 0.6; text-align: center; margin-top: 16px; } .credits a { color: inherit; }
 .odds { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,0.18); font-size: 13px; }
 .odds-g { color: #9be08a; font-weight: bold; } .odds-y { color: #ffe070; font-weight: bold; } .odds-o { color: #ffb060; font-weight: bold; } .odds-r { color: #ff8070; font-weight: bold; }
+button.tiny { padding: 0 4px; font-size: 11px; min-height: 0; margin-left: 4px; }
+.fort { margin-top: 8px; font-size: 13px; }

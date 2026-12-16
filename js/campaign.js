@@ -258,7 +258,7 @@
     return '<span class="iname q-' + info.q + '">' + esc(info.name) + '</span>';
   }
   // 一件裝備：名稱 (品質顏色)、品質 / 欄位、屬性
-  function itemLine(item, buttons, extra) {
+  function itemLine(item, buttons, extra, affBtn) {
     var info = S.itemInfo(item);
     return '<div class="item">' + itemName(item) +
       '<span class="itag">' + S.QUALITIES[info.q].name + S.t('・') + S.ITEM_SLOTS[info.slot] +
@@ -266,7 +266,7 @@
       '<span class="idesc">' + info.lines.join(S.t('、')) + (extra || '') + '</span>' +
       '<span class="ibtns">' + buttons + '</span>' +
       (info.affixes && info.affixes.length ? '<span class="iaff">' + info.affixes.map(function (a) {
-        return '<span class="aff-' + a.group + S.t('">【') + S.AFFIX_GROUPS[a.group] + S.t('】') + a.name + S.t('：') + a.line + '</span>';
+        return '<span class="aff-' + a.group + S.t('">【') + S.AFFIX_GROUPS[a.group] + S.t('】') + a.name + S.t('：') + a.line + (affBtn ? affBtn(a.i) : '') + '</span>';
       }).join('') + '</span>' : '') + '</div>';
   }
   // 和目前裝備比較 (估價高低；戒指和比較差的那枚比)
@@ -289,6 +289,13 @@
     var id = d.set || d.unique, q = d.set ? 'set' : 'unique', all = profile.items.slice();
     S.EQUIP_SLOT_KEYS.forEach(function (k) { if (profile.equip[k]) all.push(profile.equip[k]); });
     return all.some(function (it) { return it.q === q && it.id === id; });
+  }
+  function fortCost(i) { var lv = (world().forts || {})[i] || 0; return lv >= W.FORT_HOLD.length - 1 ? null : (lv + 1) * (120 + 60 * W.node(i).tier); }
+  function fortBox(i) {
+    var lv = (world().forts || {})[i] || 0, c = fortCost(i);
+    return '<p class="fort">🏯 城防 ' + lv + ' 級：敵軍來犯而你趕不回來時，有 ' + Math.round(W.FORT_HOLD[lv] * 100) + '% 機率自己守住' +
+      '<br><small class="muted">每級城防每月維持費 ' + W.FORT_UPKEEP + ' 金；守住一次會損耗一級</small>' +
+      (c != null ? '<br><button data-fort="' + i + '"' + (profile.gold < c ? ' disabled' : '') + '>🏯 加強城防到 ' + (lv + 1) + ' 級（' + c + ' 金，守住 ' + Math.round(W.FORT_HOLD[lv + 1] * 100) + '%）</button>' : '') + '</p>';
   }
   function sigLine(name) {
     if (!W.SIG[name]) return '';
@@ -316,7 +323,10 @@
       '<div class="equip-slots doll">' + S.EQUIP_SLOT_KEYS.map(function (slot) {   // 仿暗黑 2 的人形配置
         var item = profile.equip[slot];
         return '<div class="slot s-' + slot + (item ? ' q-' + item.q + '-border' : '') + '"><span class="slot-name">' + S.EQUIP_SLOTS[slot] + '</span>' +
-          (item ? itemLine(item, '<button data-unequip="' + slot + S.t('">卸下</button>')) : S.t('<span class="muted">（空）</span>')) + '</div>';
+          (item ? itemLine(item, '<button data-unequip="' + slot + S.t('">卸下</button>') + enhBtn(slot, item), '', function (ai) {
+            var rc = S.rerollCost(item);
+            return ' <button class="tiny" data-wash="' + slot + ':' + ai + '" title="洗煉：重骰這條詞綴的數值，25% 機率升級"' + (profile.gold < rc ? ' disabled' : '') + '>🎲' + rc + '</button>';
+          }) : S.t('<span class="muted">（空）</span>')) + '</div>';
       }).join('') + '</div>' +
       sets.map(function (s) {
         return S.t('<p class="set-status q-set">套裝「') + s.name + S.t('」') + s.count + '/' + s.total + S.t('：') +
@@ -328,6 +338,12 @@
       renderBagTools() +
       renderBagList(true) +
       '</div>';
+  }
+  function enhBtn(slot, item) {
+    if ((item.plus || 0) >= S.MAX_PLUS) return '<small class="q-unique"> 已強化到極限</small>';
+    var c = S.enhanceCost(item);
+    return '<button data-enh="' + slot + '" title="強化：體力、武力、智力、統率各 +10%；+5 以上失敗會掉一級"' + (profile.gold < c ? ' disabled' : '') + '>⚒ 強化+' + ((item.plus || 0) + 1) +
+      '<small>' + c + ' 金・' + S.enhanceRate(item) + '%</small></button>';
   }
   // 背包清單：主將分頁可以裝備 + 賣出；商店分頁只賣出
   function renderBagList(canEquip) {
@@ -675,6 +691,29 @@
       campMsg = S.t('卸下了') + S.itemInfo(ui).name;
       sfx('equip');
       save();
+    } else if (d.enh) {
+      var eh = profile.equip[d.enh]; if (!eh) return;
+      var ec = S.enhanceCost(eh); if (profile.gold < ec) return;
+      profile.gold -= ec;
+      var er = S.enhance(eh);
+      campMsg = er === 'up' ? '⚒ 強化成功！' + S.itemInfo(eh).name : er === 'down' ? '💥 強化失敗，掉回 +' + (eh.plus || 0) : '強化失敗…（花了 ' + ec + ' 金）';
+      sfx(er === 'up' ? 'equip' : 'click');
+      save();
+    } else if (d.wash) {
+      var rp = d.wash.split(':'), rit = profile.equip[rp[0]]; if (!rit) return;
+      var rcost = S.rerollCost(rit); if (profile.gold < rcost) return;
+      profile.gold -= rcost;
+      var rr = S.rerollAffix(rit, Number(rp[1]));
+      campMsg = rr ? '🎲 洗煉：' + rr.from + ' → ' + rr.to : '';
+      sfx('coin');
+      save();
+    } else if (d.fort != null) {
+      var fw = world(), fi = Number(d.fort), fc = fortCost(fi);
+      if (fw.owner[fi] !== 'player' || fc == null || profile.gold < fc) return;
+      profile.gold -= fc; fw.forts = fw.forts || {}; fw.forts[fi] = (fw.forts[fi] || 0) + 1;
+      campMsg = '🏯 ' + W.node(fi).name + '的城防提升到 ' + fw.forts[fi] + ' 級';
+      sfx('coin');
+      save(); renderCamp(); return;
     } else if (d.sellitem != null) {
       var si = profile.items[Number(d.sellitem)], gain = S.itemSellPrice(si), sname = S.itemInfo(si).name;
       if (si.q !== 'normal' && !window.confirm(S.t('賣掉「') + sname + S.t('」，獲得 ') + gain + S.t(' 金？'))) return;
@@ -751,9 +790,10 @@
         '<small class="muted">探索：獎勵 ×' + S.EXPLORE.REWARD_MULT + '，途中撿到的裝備都能帶走</small>'
         : '<p class="muted">不相鄰，要沿著道路先打下中間的城</p>';
     } else if (here) {
-      h += '<p>我軍駐紮在這裡。</p><button data-act="rest" data-node="' + i + '">⏳ 休整一個月（收稅）</button>';
+      h += '<p>我軍駐紮在這裡。</p><button data-act="rest" data-node="' + i + '">⏳ 休整一個月（收稅）</button>' + fortBox(i);
     } else if (adj) {
       h += '<button class="primary" data-act="march" data-node="' + i + '">🚶 行軍到' + n.name + '（一個月）</button>';
+    if (f === 'player' && !here) h += fortBox(i);
     } else h += '<p class="muted">我軍的城。要沿著道路行軍過去</p>';
     h += '</div>';
     return h + factionsAndLog();
@@ -839,7 +879,8 @@
   // 過一個月 (行軍、休整、每場戰鬥之後)
   function passMonth() {
     var w = world(), r = W.tick(w), notes = [];
-    profile.gold += r.gold; notes.push('稅收 💰 +' + r.gold);
+    profile.gold = Math.max(0, profile.gold + r.gold); notes.push('稅收 💰 +' + (r.gold + r.upkeep) + (r.upkeep ? '，城防維持 −' + r.upkeep : ''));
+    if (r.held != null) notes.push('🏯 ' + W.node(r.held).name + '靠城防守住了！');
     if (r.lost != null) {
       notes.push('⚠ ' + W.node(r.lost).name + '失守了');
       if (w.at === r.lost) {             // 所在的城丟了：退到相鄰的我軍城

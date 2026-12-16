@@ -480,3 +480,9 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .field-prev { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 2px; }
 .field-prev img { width: 160px; height: 110px; image-rendering: pixelated; border: 2px solid #2e1a0c; border-radius: 3px; flex: none; }
 .field-prev small { line-height: 1.5; }
+
+/* 攻城兩段式 */
+.siege-steps { display: flex; gap: 6px; margin: 6px 0 2px; font-size: 13px; }
+.siege-steps span { flex: 1; padding: 3px 6px; border: 1px solid #8a6a40; border-radius: 4px; color: #6a5434; background: #f4e8cc; }
+.siege-steps span.now { background: #2c6e20; color: #fff; border-color: #1f5416; font-weight: bold; }
+.siege-steps span.done { background: #e0d8c0; color: #4a6a2a; }

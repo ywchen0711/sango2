@@ -61,6 +61,15 @@ if (shot) await page.screenshot({ path: shot + '_battle.png' });
 const pz = await page.evaluate(async () => { const b = document.querySelector('#btn-pause'); const vis = !b.hidden; b.click(); await new Promise(r => setTimeout(r, 200)); const t0 = Sango.currentBattle.time; await new Promise(r => setTimeout(r, 400)); const t1 = Sango.currentBattle.time; const label = document.querySelector('#btn-start').textContent; b.click(); return { vis, frozen: t0 === t1, label }; });
 ok(pz.vis && pz.frozen && /繼續/.test(pz.label), 'the pause button freezes the battle: ' + JSON.stringify(pz));
 if (shot) await page.screenshot({ path: shot + '_pause.png' });
+const outerInfo = await page.evaluate(() => ({ explore: !!Sango.currentBattle.explore, title: document.querySelector('#battle-title, .caption') ? 1 : 0 }));
+ok(outerInfo.explore, 'attacking starts with the outer barbican on the explore map');
+await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
+const res0 = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
+const w0 = await W();
+ok(/攻破了南皮的外圍甕城/.test(res0) && w0.owner[Sango_id('nanpi')] !== 'player' && w0.turn === 2, 'winning outside breaks the barbican without taking the city or a month: ' + res0.slice(0, 120));
+await page.click('#btn-inner'); await wait(1200);
+const innerInfo = await page.evaluate(() => { const b = Sango.currentBattle; return { explore: !!b.explore, gates: b.gates, towers: b.towers }; });
+ok(!innerInfo.explore && innerInfo.gates >= 2, 'the inner siege has a castle gate: ' + JSON.stringify(innerInfo));
 await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
 const res = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
 ok(/攻下南皮/.test(res), 'a win captures 南皮: ' + res.slice(0, 160));
@@ -123,6 +132,8 @@ const g = await page.evaluate(async () => {
     c.dispatchEvent(new MouseEvent('click', { clientX: r.left + n.x * r.width / 1000, clientY: r.top + (n.y - 2) * r.height / 800, bubbles: true }));
     const b = document.querySelector('[data-act="attack"]'); if (!b) { out.push('nobtn ' + n.name); break; }
     b.click(); await new Promise(r => setTimeout(r, 60)); Sango.game.onOver(0); await new Promise(r => setTimeout(r, 60));
+    const inner = document.querySelector('#btn-inner');   // 攻破外圍甕城 → 乘勝進攻內城
+    if (inner) { inner.click(); await new Promise(r => setTimeout(r, 60)); Sango.game.onOver(0); await new Promise(r => setTimeout(r, 60)); }
     document.querySelector('#btn-camp').click(); await new Promise(r => setTimeout(r, 60));
   }
   const p = P(); return { owned: Sango.World.owned(p.world), turn: p.world.turn, cap: Sango.CAMPAIGN.MAX_UNITS, soldiers: p.soldiers.length, gold: p.gold, out, log: p.world.log.slice(-6).map(l => l.text), threats: p.world.log.filter(l => /進攻/.test(l.text)).length };

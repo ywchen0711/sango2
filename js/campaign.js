@@ -905,7 +905,7 @@
     h += '<div class="wbox"><h3>' + n.name + ' <small>' + { c: '城', k: '首都', p: '關隘' }[n.kind] + ' ' + stars(n.tier) + '</small></h3>' +
       '<p>勢力：<span class="fdot" style="background:' + S.FACTIONS[f].color + '"></span>' + (f === 'player' ? '我軍' : facName(f)) + '</p>';
     if (f !== 'player') {
-      var st = W.stage(w, i);
+      var st = innerStage(w, i), brk = breached(w, i);
       h += '<p>守將 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + st.general[k]; }).join(' ') + '）<br>' +
         '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = st.units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ') +
         '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) +
@@ -915,11 +915,14 @@
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
           return '<span class="q-' + dr.quality + '">' + S.QUALITIES[dr.quality].name + '裝備</span>';
         }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>';
-      if (adj) h += oddsBox(st, 'n' + i);
-      h += adj ? '<div class="go-btns"><button class="primary big" data-act="attack" data-node="' + i + '">⚔ 出兵攻打</button>' +
-        '<button class="primary big explore" data-act="explore" data-node="' + i + '" title="在大地圖上繞路進攻：擊破敵營、開寶箱，最後打倒守將">🗺 迂迴探索</button></div>' +
-        '<small class="muted">探索：獎勵 ×' + S.EXPLORE.REWARD_MULT + '，途中撿到的裝備都能帶走</small>'
-        : '<p class="muted">不相鄰，要沿著道路先打下中間的城</p>';
+      if (adj) {
+        // 攻城兩段：① 外圍甕城 (探索大地圖，打倒甕城守將) → ② 內城攻城戰 (破城門)
+        h += '<div class="siege-steps"><span class="' + (brk ? 'done' : 'now') + '">① 外圍甕城' + (brk ? ' ✓ 已攻破（還剩 ' + (w.breach.until - w.turn) + ' 個月）' : '') + '</span>' +
+          '<span class="' + (brk ? 'now' : '') + '">② 內城攻城戰</span></div>' +
+          (brk ? '' : '<small class="muted">先在城外的大地圖上擊破敵營、打倒甕城守將（獎勵 ×' + S.EXPLORE.REWARD_MULT + '，途中撿到的裝備都能帶走），之後才能攻打內城</small>');
+        h += oddsBox(st, 'n' + i) + '<small class="muted">（上面是②內城攻城戰的推演）</small>';
+        h += '<div class="go-btns"><button class="primary big" data-act="attack" data-node="' + i + '">' + (brk ? '⚔ 進攻內城' : '⚔ 出兵攻打（先破外圍）') + '</button></div>';
+      } else h += '<p class="muted">不相鄰，要沿著道路先打下中間的城</p>';
     } else if (here) {
       h += '<p>我軍駐紮在這裡。</p><button data-act="rest" data-node="' + i + '">⏳ 休整一個月（收稅）</button>' + fortBox(i);
     } else if (adj) {
@@ -1067,9 +1070,11 @@
       if (act === 'march') { mapUI.march = { a: w.at, b: i, t0: performance.now(), dur: 650 }; sfx('click'); setTimeout(go, 680); } else go();
       return;
     }
-    if (act === 'attack' || act === 'explore') {
+    if (act === 'attack' || act === 'inner') {
       if (W.ADJ[w.at].indexOf(i) < 0 || w.owner[i] === 'player') return;
-      fight(W.stage(w, i), act === 'explore');
+      // 攻城分兩段：先在大地圖上打掉外圍甕城 (探索模式)，破了之後才進攻內城 (攻城戰)
+      if (breached(w, i)) fight(innerStage(w, i), false);
+      else fight(outerStage(W.stage(w, i)), true);
       return;
     }
     if (act === 'hunt') {
@@ -1086,6 +1091,29 @@
   // ======================= 出征與結算 =======================
   var exploring = false;          // 這場是探索模式
   var cur = null;                 // 這一場的敵軍 (S.World.stage)
+
+  // ---- 攻城兩段式 ----
+  // 外圍甕城：探索模式，守的是甕城守將 (比城主弱一些)；打倒他就攻破外圍，兩個月內可以直接進攻內城
+  var OUTER_KEEP = 2;
+  function breached(w, i) { return !!(w.breach && w.breach.node === i && w.breach.until > w.turn); }
+  function outerStage(st) {
+    var g = st.general, rng = W.seeded(st.node * 131 + world().turn * 7 + 3), sur = '張王李趙陳劉楊黃周吳徐孫胡朱高林何郭馬羅';
+    var name = sur[(rng() * sur.length) | 0] + ['忠', '勇', '威', '武', '烈', '剛', '猛', '毅'][(rng() * 8) | 0];
+    var o = Object.assign({}, st, {
+      title: W.node(st.node).name + '外圍戰', outer: true, drops: null, boss: null, field: null, siege: null,
+      general: Object.assign({}, g, { name: name, hp: Math.round(g.hp * 0.85), war: Math.round(g.war * 0.85), int: Math.round(g.int * 0.85), lead: Math.round(g.lead * 0.85) }),
+      gold: Math.round(st.gold * 0.5), exp: Math.round(st.exp * 0.5)
+    });
+    return o;
+  }
+  // 內城：外圍已破，城牆上的箭塔少一座
+  function innerStage(w, i) {
+    var st = W.stage(w, i);
+    if (st.field && st.field.towers.length) st.field = Object.assign({}, st.field, { towers: st.field.towers.slice(1) });
+    if (st.siege && st.siege.towers > 0) st.siege = Object.assign({}, st.siege, { towers: st.siege.towers - 1 });
+    st.title = W.node(i).name + '內城攻城戰';
+    return st;
+  }
 
   function fight(st, explore) {
     cur = st; exploring = !!explore;
@@ -1165,7 +1193,12 @@
       exp = Math.round(st.exp * mult * (1 + expBonus));
       note = (exploring ? S.t('探索 ×') + S.EXPLORE.REWARD_MULT : '') + (D().reward > 1 ? ' ' + D().name + ' ×' + D().reward : '') + (expBonus ? S.t('・經驗壇 +') + Math.round(expBonus * 100) + '%' : '');
       profile.stats.wins++;
-      if (camp) { W.campCleared(w, st.camp); lines.push('討伐了' + node.name + '！賊眾四散，幾個月後才會再聚集'); }
+      if (st.outer) {
+        w.breach = { node: st.node, until: w.turn + OUTER_KEEP };
+        lines.push('🏯 攻破了' + node.name + '的外圍甕城！內城的箭塔少了一座');
+        lines.push('可以乘勝進攻內城；或先回去整頓，' + OUTER_KEEP + ' 個月內都能直接攻打內城');
+      }
+      else if (camp) { W.campCleared(w, st.camp); lines.push('討伐了' + node.name + '！賊眾四散，幾個月後才會再聚集'); }
       else if (defend) { w.threat = null; W.say(w, '擊退了' + facName(st.faction) + '軍，守住' + node.name + '！', 'good'); lines.push('守住了' + node.name + '！'); }
       else {
         var o = W.defender(w, st.node);
@@ -1181,11 +1214,12 @@
       profile.stats.losses++;
       if (defend && w.threat) { var t = w.threat; w.threat = null; w.owner[t.node] = t.f; W.say(w, node.name + '被' + facName(t.f) + '軍攻陷了…', 'bad'); lines.push(node.name + '失守了…');
         var back = W.ADJ[t.node].filter(function (j) { return w.owner[j] === 'player'; })[0]; if (back != null) { w.at = w.from = back; lines.push('我軍退守' + W.node(back).name); } }
-      else lines.push(camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
+      else lines.push(camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
     }
     profile.gold += gold;
     profile.exp += exp;
-    var monthNotes = passMonth();
+    var outerWin = win && st.outer;
+    var monthNotes = outerWin ? ['外圍戰不消耗月份'] : passMonth();   // 攻破外圍後同一個月就能進攻內城
     if (C.MAX_UNITS > capBefore) lines.push('🎖 領地擴大，可出戰部隊上限提升到 ' + C.MAX_UNITS + ' 隊！');
     var loot = exploring ? S.game.getLoot().slice() : win ? [S.rollLoot(stageIlvl(stageIdx), playerArmy().procs.mf)].concat(S.game.getLoot()) : [];
     if (win && !defend) (st.drops || []).forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });
@@ -1228,11 +1262,14 @@
       '<p class="muted small">' + W.monthText(w.turn) + '：' + monthNotes.join('，') + '</p>' +
       (unified ? '<p class="unlock">你以 ' + esc(profile.general.name) + ' 之名平定了天下！' + (nextDiff ? '🔓 解鎖' + S.DIFFICULTIES[nextDiff].name + '難度：敵軍更強、掉落更好的裝備，可以帶著現在的軍隊重新征戰。' : '地獄難度也統一了，天下無敵！') + '</p>' : '') +
       (win ? '' : S.t('<p class="hint">回營地招募士兵、升級士兵與技能、換裝備後再挑戰吧</p>')) +
-      '<div class="cr-row"><button id="btn-camp" class="primary">回到天下地圖</button>' +
+      '<div class="cr-row">' + (outerWin ? '<button id="btn-inner" class="primary">⚔ 乘勝進攻內城</button>' : '') +
+      '<button id="btn-camp" class="' + (outerWin ? '' : 'primary') + '">回到天下地圖</button>' +
       (unified && nextDiff ? '<button id="btn-next">以' + S.DIFFICULTIES[nextDiff].name + '難度重新征戰</button>' : '') + '</div>';
     document.getElementById('btn-camp').addEventListener('click', function () {
       S.game.stop(); campTab = 'go'; mapUI.sel = -1; campMsg = ''; renderCamp();
     });
+    var ib = document.getElementById('btn-inner');
+    if (ib) ib.addEventListener('click', function () { S.game.stop(); fight(innerStage(world(), st.node), false); });
     var nb = document.getElementById('btn-next');
     if (nb) nb.addEventListener('click', function () {
       profile.difficulty = nextDiff; profile.world = S.World.create(nextDiff); updateCap(); restock(); save();

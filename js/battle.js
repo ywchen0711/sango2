@@ -210,7 +210,7 @@
     });
     ex.spawns.forEach(function (sp) {
       self.useArea(sp.area || 0);
-      var preset = sp.wanderer ? S.soldierStats(sp.wanderer) : sp.animal ? S.animalPreset(sp.animal, sp.lv || 0) : null;
+      var preset = sp.preset || (sp.wanderer ? S.soldierStats(sp.wanderer) : sp.animal ? S.animalPreset(sp.animal, sp.lv || 0) : null);   // preset：甕城守將麾下的武將
       var u = self.addUnit(1, sp.type, sp.x, sp.y, self.armies[1], preset);
       u.area = sp.area || 0;
       if (sp.wanderer) u.wanderer = sp.wanderer;

@@ -1188,6 +1188,17 @@
     });
     return o;
   }
+  // 外圍甕城的探索地圖：守將身邊的部隊也是武將 (和內城同一批人)
+  function outerMap(st) {
+    var ex = S.makeExplore(st.scale, null, diffKey(), st.geo);
+    if (st.node == null) return ex;
+    var offs = (W.officers(st, S.stageLevels(st, diffKey()), stageIlvl(st.scale)) || []).map(W.officerPreset), k = 0;
+    ex.spawns.forEach(function (sp) {
+      if (sp.camp !== 0 || sp.type === 'general' || k >= offs.length) return;
+      sp.preset = offs[k++]; sp.type = sp.preset.type;
+    });
+    return ex;
+  }
   // 內城：外圍已破，城牆上的箭塔少一座
   function innerStage(w, i) {
     var st = W.stage(w, i);
@@ -1201,7 +1212,7 @@
     cur = st; exploring = !!explore;
     stageIdx = st.scale; S.STAGES[stageIdx] = st;      // 戰鬥引擎與探索地圖用關卡序號決定規模
     S.game.setup([playerArmy(), enemyArmy(st)], [playerLevels(), S.stageLevels(st, diffKey())],
-                 explore ? S.makeExplore(stageIdx, null, diffKey(), st.geo) : null, battleOpts(stageIdx));
+                 explore ? outerMap(st) : null, battleOpts(stageIdx));
     S.game.setCaption(explore ? null : { title: st.title, sub: 'vs ' + st.general.name });
     startBattle();
   }

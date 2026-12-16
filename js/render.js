@@ -671,6 +671,12 @@
       g.fillStyle = (u.brute ? 'rgba(255,120,40,' : 'rgba(200,110,255,') + (0.35 + 0.2 * Math.sin(time * 5)) + ')';   // 強敵是橘色光環
       g.beginPath(); g.ellipse(x + 8, y + 14, u.brute ? 11 : 9, u.brute ? 4.5 : 3.5, 0, 0, Math.PI * 2); g.fill();
     }
+    if (u.named && !u.isGeneral && !u.dead) {   // 武將：背上的指物旗 (我軍藍、敵軍紅)，在人物後面
+      var bx = u.facing < 0 ? x + 12 : x + 3;
+      g.fillStyle = '#2a1a10'; g.fillRect(bx, y - 6, 1, 13);
+      g.fillStyle = u.side === 0 ? '#3a78e0' : '#d83828'; g.fillRect(u.facing < 0 ? bx + 1 : bx - 4, y - 6, 4, 5);
+      g.fillStyle = (S.QUALITIES[u.quality] || { color: '#ff9040' }).color; g.fillRect(u.facing < 0 ? bx + 1 : bx - 4, y - 6, 4, 1);
+    }
     var set = this.sprites[u.side][u.type];
     var img = (u.flashT > 0 || u.dead) ? set.flash[frame] : set.frames[frame];
     var ox = (img.width - T) / 2, oy = img.height - T;   // 大於一格的圖 (開源美術 24x24)：置中、腳對齊格子底部
@@ -697,6 +703,7 @@
     this.drawStatus(u, x, y, time);
     if (u.brute) this.text(u.name, x + 8, y - 5, 5.5, '#ff9a48', 'center', '#000');
     else if (u.elite) this.text(u.name, x + 8, y - 4, 4.5, '#e0a0ff', 'center', '#000');
+    else if (u.named && !u.isGeneral && !u.wanderer) this.text(u.name, x + 8, y - 3, 4, u.quality === 'normal' ? '#f0e8d8' : (S.QUALITIES[u.quality] || { color: '#ff9040' }).color, 'center', '#000');   // 武將的名字
     if (u.wanderer) this.text(S.t('流浪武者 ') + S.soldierFullName(u.wanderer), x + 8, y - 4, 4.5, (S.QUALITIES[u.wanderer.q] || { color: '#ff9040' }).color, 'center', '#000');
     if (u.id === this.highlightId) {
       g.strokeStyle = '#f8f040';

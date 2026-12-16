@@ -526,6 +526,10 @@ window.Sango = window.Sango || {};
     "兵力條": "HP bars",
     "開啟時由電腦判斷時機施放計策；關閉則完全由你手動施放": "When on, the computer casts tactics for you; when off, you cast them yourself",
     "自動計策": "Auto tactics",
+    "弓兵堅守城內": "Archers hold the walls",
+    "弓兵堅守城內，只在城牆後放箭": "Archers hold inside the walls and shoot from behind them",
+    "弓兵可以出城追擊": "Archers may leave the castle to pursue",
+    "守城時：開啟則弓兵（含遠程兵）只在城牆內移動、射擊，不會出城門；關閉則會出城追擊": "When defending: on = archers and other ranged troops stay inside the walls; off = they may leave through the gate to pursue",
     "點戰場上的地面讓主將走過去": "Click the ground to move the general there",
     "點地移動": "Click to move",
     "陣型": "Formation"

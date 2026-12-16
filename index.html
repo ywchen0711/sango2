@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>三國志 霸王之路2・天下</title>
   <!-- 檔案網址後面的 ?v= 是版本號：每次更新上線就改成新的日期，瀏覽器才不會混用快取裡的舊檔案 -->
-  <link rel="stylesheet" href="css/style.css?v=20261218n">
+  <link rel="stylesheet" href="css/style.css?v=20261218o">
 </head>
 <body>
   <main>
@@ -33,6 +33,7 @@
         <button id="btn-sound" title="音效：大聲 / 小聲 / 靜音">🔊</button>
         <label><input type="checkbox" id="chk-bars" checked> 兵力條</label>
         <label title="開啟時由電腦判斷時機施放計策；關閉則完全由你手動施放"><input type="checkbox" id="chk-autotac" checked> 自動計策</label>
+        <label id="lbl-hold" hidden title="守城時：開啟則弓兵（含遠程兵）只在城牆內移動、射擊，不會出城門；關閉則會出城追擊"><input type="checkbox" id="chk-hold" checked> 弓兵堅守城內</label>
       </div>
       <div id="tactics" class="tactics">
         <span id="tac-info" class="tac-info"></span>
@@ -51,7 +52,7 @@
         ⚔ 技巧：<b>Shift 突進</b>（往滑鼠方向衝刺、途中無敵、撞暈敵人，可打斷敵將重擊）・<b>F 旋風斬</b>（擊退周圍敵人）・<b>R 霸王怒吼</b>（周圍敵人混亂、友軍攻擊提升）・
         <b>右鍵敵人：全軍集火</b>・陣型 <b>Z 方陣</b>（防禦 +20%、緊跟主將）／<b>X 散開</b>（範圍傷害減半）／<b>V 鋒矢</b>（攻擊、移動加快，防禦降低）／<b>B 鶴翼</b>（遠程射程 +1）／<b>G 長蛇</b>（攻速 +15%）／<b>H 魚鱗</b>（保護主將）／<b>N 八卦</b>（擋計策法術）／<b>C 自由</b><br>
         🔥 計策 <b>1–0</b> 與 <b>T 借東風</b>：火計、落雷、鼓舞、堅守、水計、回春、落石、連環計、火牛計、急行軍、借東風（滑鼠移到按鈕上看說明）<br>
-        🏯 天下模式的戰場依<b>兩城的相對位置</b>與沿途地理隨機產生（河流、山地、南方森林沼澤）：攻城時守方的步騎在城門前列陣，弓兵與主將守在城裡，要<b>打破城門</b>（或拆掉城牆上的箭塔）才進得去<br>
+        🏯 天下模式的戰場依<b>兩城的相對位置</b>與沿途地理隨機產生（河流、山地、南方森林沼澤）：攻城時守方的步騎在城門前列陣，弓兵與主將守在城裡，要<b>打破城門</b>（或拆掉城牆上的箭塔）才進得去；自己守城時可以勾選「弓兵堅守城內」，讓弓兵只在城牆後放箭、不出城<br>
         ⚠ 地上出現<span style="color:#ff6040">紅色範圍</span>是敵人的計策或敵將的蓄力重擊，趕快移開！從敵人<b>背後</b>攻擊傷害 +30%<br>
         🗺 攻城第一步是城外的探索模式（外圍甕城）：走到寶箱上就會打開；靠近敵營會驚醒敵人，擊破敵營掉落裝備並有一隊陣亡士兵歸隊；
         非戰鬥時部隊會慢慢回復；打倒甕城守將就攻破外圍、可以乘勝進攻內城（第二步：破城門的攻城戰），主將陣亡則失敗（撿到的裝備都能帶走）；右下角是小地圖<br>
@@ -73,25 +74,25 @@
     <p class="credits">美術素材：<a href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noopener">Ninja Adventure</a>（pixel-boy，CC0）・地形：AWS Terrain Tiles・河流：Natural Earth（見 CREDITS.md）</p>
   </main>
 
-  <script src="js/i18n.js?v=20261218n"></script>
-  <script src="js/i18n-en.js?v=20261218n"></script>
-  <script src="js/config.js?v=20261218n"></script>
-  <script src="js/items.js?v=20261218n"></script>
-  <script src="js/soldiers.js?v=20261218n"></script>
-  <script src="js/famous.js?v=20261218n"></script>
-  <script src="js/explore.js?v=20261218n"></script>
-  <script src="js/sprites.js?v=20261218n"></script>
-  <script src="js/fieldgen.js?v=20261218n"></script>
-  <script src="js/battle.js?v=20261218n"></script>
-  <script src="js/tactics.js?v=20261218n"></script>
-  <script src="js/elites.js?v=20261218n"></script>
-  <script src="js/skills.js?v=20261218n"></script>
-  <script src="js/render.js?v=20261218n"></script>
-  <script src="js/sound.js?v=20261218n"></script>
-  <script src="js/main.js?v=20261218n"></script>
-  <script src="js/account.js?v=20261218n"></script>
-  <script src="js/world.js?v=20261218n"></script>
-  <script src="js/campaign.js?v=20261218n"></script>
+  <script src="js/i18n.js?v=20261218o"></script>
+  <script src="js/i18n-en.js?v=20261218o"></script>
+  <script src="js/config.js?v=20261218o"></script>
+  <script src="js/items.js?v=20261218o"></script>
+  <script src="js/soldiers.js?v=20261218o"></script>
+  <script src="js/famous.js?v=20261218o"></script>
+  <script src="js/explore.js?v=20261218o"></script>
+  <script src="js/sprites.js?v=20261218o"></script>
+  <script src="js/fieldgen.js?v=20261218o"></script>
+  <script src="js/battle.js?v=20261218o"></script>
+  <script src="js/tactics.js?v=20261218o"></script>
+  <script src="js/elites.js?v=20261218o"></script>
+  <script src="js/skills.js?v=20261218o"></script>
+  <script src="js/render.js?v=20261218o"></script>
+  <script src="js/sound.js?v=20261218o"></script>
+  <script src="js/main.js?v=20261218o"></script>
+  <script src="js/account.js?v=20261218o"></script>
+  <script src="js/world.js?v=20261218o"></script>
+  <script src="js/campaign.js?v=20261218o"></script>
   <script src="/hub.js" data-pos="bottom-left" defer></script>
 </body>
 </html>

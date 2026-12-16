@@ -184,8 +184,9 @@
     }
     if (this.explore) this.deployExplore();
     else { this.deploy(0); this.deploy(1); }
-    if (this.field && opts.siege) this.placeCastle(opts.siege.side);   // 隨機戰場：城門與城牆上的箭塔
+    if (this.field && opts.siege) { this.placeCastle(opts.siege.side); this.markInside(opts.siege.side); }   // 隨機戰場：城門與城牆上的箭塔
     else if (opts.siege && !this.explore) this.placeTowers(opts.siege);   // 攻城戰：守方的箭塔
+    this.holdArchers = (opts.holdArchers || [false, false]).slice();   // 守城的弓兵堅守城內
     if (opts.eliteChance && !this.explore) this.rollElites(opts.eliteChance);   // 一般出征：敵兵依機率成為精英
     if (!this.explore && !this.control[1] && opts.aiStance !== false) this.aiStance(1);   // 電腦方擺陣
     // 玩家操控的主將一開場就出陣 (沒有被操控時自己找最近的敵人)；電腦方的主將照舊先在後方觀望
@@ -584,6 +585,29 @@
     this.gates = this.units.filter(function (u) { return u.type === 'gate'; }).length;
     if (this.gates) this.log.push(S.t('守方有 ') + this.gates + S.t(' 道城門、') + this.towers + S.t(' 座箭塔'));
   };
+  // 城內的格子：從守方主將出發，不穿過城牆和城門能走到的地方 (城沒有圍起來就不算)
+  Battle.prototype.markInside = function (side) {
+    var g = this.generals[side];
+    this.inside = null;
+    if (!g || !this.gates) return;
+    var self = this, n = this.cols * this.rows, mark = new Uint8Array(n), q = [this.idx(g.x, g.y)], gates = {};
+    this.units.forEach(function (u) { if (u.structure) gates[self.idx(u.x, u.y)] = true; });   // 城門、城牆上的箭塔都擋路
+    mark[q[0]] = 1;
+    for (var h = 0; h < q.length; h++) {
+      var c = q[h], cx = c % this.cols, cy = (c / this.cols) | 0;
+      for (var k = 0; k < 4; k++) {
+        var nx = cx + [1, -1, 0, 0][k], ny = cy + [0, 0, 1, -1][k], ni = ny * this.cols + nx;
+        if (this.isWall(nx, ny) || mark[ni] || gates[ni]) continue;
+        mark[ni] = 1; q.push(ni);
+      }
+    }
+    if (q.length < n * 0.4) { this.inside = mark; this.insideSide = side; }
+  };
+  // 這個單位要堅守城內嗎 (守方、遠程、不是主將、選項有開、人在城裡)
+  Battle.prototype.holdsInside = function (u) {
+    return !!(this.inside && this.holdArchers && this.holdArchers[u.side] && u.side === this.insideSide && u.ranged && !u.isGeneral && !u.structure &&
+              this.inside[this.idx(u.x, u.y)]);
+  };
   Battle.prototype.fighters = function (side) { return this.alive(side).filter(function (u) { return !u.structure; }); };
 
   Battle.prototype.addUnit = function (side, type, x, y, army, preset) {
@@ -722,6 +746,7 @@
       var adjacent = enemies.some(function (e) { return cheb(u.x, u.y, e.x, e.y) <= 1; });
       if (adjacent && this.rng() < S.KITE_CHANCE) {
         var r = this.findRetreat(u, enemies);
+        if (r && this.holdsInside(u) && !this.inside[this.idx(r.x, r.y)]) r = null;
         if (r) { u.kiteCd = S.KITE_COOLDOWN; this.moveTo(u, r.x, r.y); return; }
       }
     }
@@ -736,6 +761,7 @@
       u.retargetCd = 1 + this.rng() * 0.5;
     }
     var step = this.pathStep(u, u.target);
+    if (step && this.holdsInside(u) && !this.inside[this.idx(step.x, step.y)]) step = null;   // 堅守：不出城門，在城裡等敵人進到射程
     if (step) this.moveTo(u, step.x, step.y);
     else u.thinkCd = 0.2 + this.rng() * 0.2;
   };

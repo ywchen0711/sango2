@@ -18,7 +18,7 @@
                    pool: ['sweep', 'ironwall', 'vigor', 'rally', 'heal', 'pierce', 'shieldBash', 'guardian', 'cleanse'] },
     halberd:     { name: S.t('戟兵'),   type: 'spear',   price: 130, mul: { atk: 1.25, def: 0.85, hp: 1.05 },
                    pool: ['sweep', 'double', 'charge', 'pierce', 'swift', 'vigor', 'triple', 'execute', 'knockStrike'] },
-    archer:      { name: S.t('弓手'),   type: 'archer',  price: 120, mul: {},
+    archer:      { name: S.t('弓手'),   type: 'archer',  price: 120, mul: {}, range: 5,
                    pool: ['double', 'pierce', 'sharpshoot', 'swift', 'fire', 'thunder', 'arrowRain', 'ice', 'chainBolt'] },
     crossbow:    { name: S.t('弩兵'),   type: 'archer',  price: 140, mul: { atk: 1.35, hp: 0.95 }, attackMul: 1.25,
                    pool: ['pierce', 'sharpshoot', 'double', 'vigor', 'confuse', 'ironwall', 'arrowRain', 'execute', 'curse'] },
@@ -33,6 +33,19 @@
                    pool: ['double', 'pierce', 'sharpshoot', 'swift', 'charge', 'fire', 'arrowRain', 'triple'] }
   };
   S.CLASS_KEYS = Object.keys(S.CLASSES);
+  // ---- 職業專屬能力 (戰鬥規則在 battle.js，依 u.cls 判斷) ----
+  S.CLASS_TRAITS = {
+    spear:       { name: '拒馬', desc: '對騎兵類傷害 +40%；騎兵衝鋒打到長槍兵時沒有衝鋒加成' },
+    shield:      { name: '大盾', desc: '受到弓箭傷害 −50%，身旁 1 格的友軍受到弓箭傷害 −25%' },
+    halberd:     { name: '橫掃', desc: '近戰普通攻擊會同時掃到目標旁邊的敵人（50% 傷害）' },
+    archer:      { name: '遠射', desc: '射程 +1，是射程最遠的兵種' },
+    crossbow:    { name: '破甲', desc: '弩箭無視目標 40% 防禦，但裝填較慢' },
+    strategist:  { name: '奇謀', desc: '特技發動率 ×2，特技耗 MP −30%' },
+    cavalry:     { name: '突擊', desc: '移動後第一擊的衝鋒加成 ×1.6（其他騎兵 ×1.3）' },
+    heavycav:    { name: '鐵騎', desc: '衝鋒命中會撞退並震暈敵人 0.8 秒；受到近戰傷害 −20%' },
+    horsearcher: { name: '騎射', desc: '被敵人貼身時一定會邊退邊射，移動後第一箭也有衝鋒加成' }
+  };
+  S.classTraitText = function (cls) { var t = S.CLASS_TRAITS[cls]; return t ? '【' + t.name + '】' + t.desc : ''; };
   S.BASE_CLASS = { spear: 'spear', archer: 'archer', cavalry: 'cavalry' };   // 舊存檔的兵種 → 職業
 
   // ---- 技能：主動技能沿用 S.SKILLS (config.js)；另有四個被動技能 ----

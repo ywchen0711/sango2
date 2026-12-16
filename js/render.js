@@ -717,7 +717,7 @@
       g.fillStyle = u.side === 0 ? '#3a78e0' : '#d83828'; g.fillRect(u.facing < 0 ? bx + 1 : bx - 4, y - 6, 4, 5);
       g.fillStyle = (S.QUALITIES[u.quality] || { color: '#ff9040' }).color; g.fillRect(u.facing < 0 ? bx + 1 : bx - 4, y - 6, 4, 1);
     }
-    var set = this.sprites[u.side][u.type];
+    var set = (u.cls && this.sprites[u.side][u.cls]) || this.sprites[u.side][u.type];   // 職業各自的外觀
     var img = (u.flashT > 0 || u.dead) ? set.flash[frame] : set.frames[frame];
     var ox = (img.width - T) / 2, oy = img.height - T;   // 大於一格的圖 (開源美術 24x24)：置中、腳對齊格子底部
     if (u.facing < 0) {

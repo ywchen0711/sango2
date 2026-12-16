@@ -80,6 +80,9 @@
       this.procs = preset.procs || null;
       this.sol = preset.sol || null;
     }
+    // 職業 (專屬能力用)：士兵角色看 sol.cls (敵方特殊兵種外型不同就不算)；沒有角色的一般兵用基本兵種
+    var pc = preset && preset.sol && S.CLASSES[preset.sol.cls];
+    this.cls = pc ? (pc.type === type ? preset.sol.cls : null) : (S.CLASSES[type] ? type : null);
     if (!this.procs && st.procs) this.procs = st.procs;   // 兵種天生的特效 (刺客的致命一擊)
     this.hp = this.maxHp;
     this.mp = this.maxMp;
@@ -87,7 +90,7 @@
     this.physSkills = preset ? preset.physSkills.slice() : S.pickDistinct(st.skills ? st.skills.phys : S.PHYSICAL_SKILLS, nSkills, rng);
     this.magicSkills = preset ? preset.magicSkills.slice() : S.pickDistinct(st.skills ? st.skills.magic : S.MAGIC_SKILLS, nSkills, rng);
     this.buffs = [];   // { kind: 'stat'|'burn'|'stun', t: 剩餘秒數, ... }
-    this.range = named && preset.range ? preset.range : st.range;
+    this.range = named && preset.range ? preset.range : st.range + (this.cls === 'archer' ? 1 : 0);   // 弓手遠射
     this.ranged = named && preset.ranged != null ? preset.ranged : !!st.ranged;
     this.moveTime = st.moveTime / (this.isGeneral ? 1 + (army.speedBonus || 0) : 1) * (named ? preset.moveMul || 1 : 1);   // 裝備：主將移動速度
     this.attackTime = st.attackTime * (named ? preset.attackMul || 1 : 1);
@@ -745,10 +748,11 @@
     // 弓兵被貼身：機率後撤拉開距離
     if (u.ranged && u.kiteCd <= 0) {
       var adjacent = enemies.some(function (e) { return cheb(u.x, u.y, e.x, e.y) <= 1; });
-      if (adjacent && this.rng() < S.KITE_CHANCE) {
+      var rider = u.cls === 'horsearcher';                         // 弓騎騎射：一定拉開距離、冷卻減半
+      if (adjacent && (rider || this.rng() < S.KITE_CHANCE)) {
         var r = this.findRetreat(u, enemies);
         if (r && this.holdsInside(u) && !this.inside[this.idx(r.x, r.y)]) r = null;
-        if (r) { u.kiteCd = S.KITE_COOLDOWN; this.moveTo(u, r.x, r.y); return; }
+        if (r) { u.kiteCd = S.KITE_COOLDOWN * (rider ? 0.5 : 1); this.moveTo(u, r.x, r.y); return; }
       }
     }
 
@@ -981,14 +985,15 @@
     var skId = pool.length ? pool[(this.rng() * pool.length) | 0] : null;
     var sk = skId ? S.SKILLS[skId] : null;
     var skLv = (u.skillLv && skId && u.skillLv[skId]) || 1;   // 士兵的技能等級：威力 +6% / 級、發動率 +0.5% / 級
-    var skill = null;
-    if (sk && u.mp >= sk.mp && this.rng() < S.SKILL_CHANCE + 0.005 * (skLv - 1)) {
+    var skill = null, wise = u.cls === 'strategist';             // 謀士奇謀：發動率 ×2、耗 MP −30%
+    var cost = sk ? Math.round(sk.mp * (wise ? 0.7 : 1)) : 0;
+    if (sk && u.mp >= cost && this.rng() < (S.SKILL_CHANCE + 0.005 * (skLv - 1)) * (wise ? 2 : 1)) {
       if (sk.support) {
         u.skillMul = 1 + 0.06 * (skLv - 1);
-        if (this.castSupport(u, sk)) { u.mp -= sk.mp; this.countSkill(sk); u.charged = false; return; }
+        if (this.castSupport(u, sk)) { u.mp -= cost; this.countSkill(sk); u.charged = false; return; }
       } else {
         skill = sk;
-        u.mp -= sk.mp;
+        u.mp -= cost;
         this.countSkill(sk);
         this.addText(u, sk.name, magic ? MAGIC_SKILL_COLOR : PHYS_SKILL_COLOR, 1.0, -0.5);
         this.sound(magic ? 'skillMagic' : 'skillPhys', u);
@@ -998,7 +1003,10 @@
     var hit = { magic: magic, skill: skill, mul: skill ? 1 + 0.06 * (skLv - 1) : 1 };
     var adjacent = cheb(u.x, u.y, e.x, e.y) <= 1;
     if (!magic && u.ranged && adjacent) hit.mul *= S.UNIT_TYPES[u.type].meleePenalty || 0.5;
-    if (!magic && u.charged) hit.mul *= S.UNIT_TYPES.cavalry.chargeBonus;
+    if (!magic && u.charged && e.cls !== 'spear') {               // 衝鋒 (長槍兵拒馬：沒有加成)
+      hit.mul *= u.cls === 'cavalry' ? 1.6 : S.UNIT_TYPES.cavalry.chargeBonus;
+      hit.charge = true;
+    }
     u.charged = false;
 
     if (magic || (u.ranged && !adjacent)) {
@@ -1019,13 +1027,20 @@
     }
   };
 
+  // 盾兵大盾：自己受到的箭 −50%，身旁 1 格有盾兵的友軍 −25%
+  Battle.prototype.shieldMul = function (t) {
+    if (t.cls === 'shield') return 0.5;
+    var near = this.alive(t.side).some(function (o) { return o !== t && o.cls === 'shield' && cheb(o.x, o.y, t.x, t.y) <= 1; });
+    return near ? 0.75 : 1;
+  };
+
   // 命中結算：傷害、範圍波及、多段、附加狀態
   Battle.prototype.resolveHit = function (u, e, hit) {
     if (e.dead) return;
     var sk = hit.skill || {};
     var power = (sk.power || 1) * hit.mul * (sk.element === 'fire' ? this.fireMul() : 1);
     var targets = [e], ut = S.UNIT_TYPES[u.type] || {};
-    var area = sk.area || (!hit.magic && ut.trample) || 0;          // 戰象的普通攻擊也會踩到周圍
+    var area = sk.area || (!hit.magic && ut.trample) || (!hit.magic && !hit.ranged && u.cls === 'halberd' ? 1 : 0) || 0;   // 戰象踩踏、戟兵橫掃也會打到周圍
     if (area) {
       this.alive(e.side).forEach(function (o) {
         if (o !== e && cheb(o.x, o.y, e.x, e.y) <= area) targets.push(o);
@@ -1038,10 +1053,12 @@
     for (var i = 0; i < targets.length; i++) {
       var t = targets[i], tp = this.procsOf(t);
       for (var h = 0; h < (sk.hits || 1) && !t.dead; h++) {
-        var ignore = Math.min(0.9, (sk.ignoreDef || 0) + (procs && !hit.magic ? procs.pierce / 100 : 0));
+        var ignore = Math.min(0.9, (sk.ignoreDef || 0) + (procs && !hit.magic ? procs.pierce / 100 : 0) + (hit.ranged && u.cls === 'crossbow' ? 0.4 : 0));   // 弩兵破甲
         var dmg = this.calcDamage(u, t, hit.magic, power, ignore);
         if (t !== e) dmg = Math.max(1, Math.round(dmg * this.aoeMul(t) * (sk.area ? 1 : 0.5)));   // 範圍波及 (散開陣型減半；戰象踩踏只有一半)
-        if (hit.ranged) dmg = Math.max(1, Math.round(dmg * (this.terrainAt(t.x, t.y).rangedDef || 1)));   // 森林擋箭
+        if (hit.ranged) dmg = Math.max(1, Math.round(dmg * (this.terrainAt(t.x, t.y).rangedDef || 1) * this.shieldMul(t)));   // 森林擋箭、盾兵擋箭
+        if (!hit.magic && u.cls === 'spear' && S.baseType(t.type) === 'cavalry') dmg = Math.round(dmg * 1.4);              // 長槍兵拒馬
+        if (melee && t.cls === 'heavycav') dmg = Math.max(1, Math.round(dmg * 0.8));                                        // 重騎鐵甲
         if (sk.element === 'fire' && S.UNIT_TYPES[t.type].fireWeak) dmg = Math.round(dmg * S.UNIT_TYPES[t.type].fireWeak);   // 藤甲怕火
         if (procs && procs.crit && this.rng() < procs.crit / 100) {
           dmg *= 2;
@@ -1084,6 +1101,10 @@
       }
       if (sk.slow) { this.addBuff(t, { kind: 'slow', t: sk.slow }); this.addText(t, S.t('緩速'), '#a0e8ff', 0.9, -0.4); }
       if (sk.knock) this.knockback(t, t.x - u.x, t.y - u.y);
+      if (hit.charge && u.cls === 'heavycav' && t === e && !t.structure && !t.isGeneral) {   // 重騎衝撞：撞退並震暈
+        this.knockback(t, t.x - u.x, t.y - u.y);
+        if (!t.dead) { this.addBuff(t, { kind: 'stun', t: 0.8 }); this.addText(t, '衝撞!', '#ffb040', 0.9, -0.4); }
+      }
       if (ut.venom && !hit.magic && !t.findBuff('burn')) {        // 毒蛇咬到會中毒
         this.addBuff(t, { kind: 'burn', dps: Math.max(1, Math.round(u.atk * ut.venom.ratio)), t: ut.venom.dur, tick: 1 });
         this.addText(t, S.t('中毒'), '#90e040', 0.9, -0.4);

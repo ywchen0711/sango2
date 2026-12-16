@@ -274,6 +274,219 @@
       '..oo....oo......',
       '................'
     ]];
+
+  // ---- 職業各自的外觀 (soldiers.js 的 S.CLASSES)：盾兵舉大盾、戟兵的月牙戟、弩兵端弩、謀士綸巾羽扇、重騎披馬鎧、弓騎持弓 ----
+  var CLS_WALK = ['...oooo....k....', '...oo..oo.......', '..oo....oo......'], CAV_LEGS_AT = 12;
+  S.SPRITE_DATA.shield = [[
+      '................',
+      '................',
+      '................',
+      '....ooo.........',
+      '...oaaao........',
+      '...osssoo.oooo..',
+      '....ssso.obbbbo.',
+      '...oaaaasobyybo.',
+      '..oabaaaoobyybo.',
+      '..oabaaaoobbbbo.',
+      '...oaaao.obbbbo.',
+      '...obbbo.obbbbo.',
+      '...oo.oo..oooo..',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], withRows([
+      '................',
+      '................',
+      '................',
+      '....ooo.........',
+      '...oaaao........',
+      '...osssoo.oooo..',
+      '....ssso.obbbbo.',
+      '...oaaaasobyybo.',
+      '..oabaaaoobyybo.',
+      '..oabaaaoobbbbo.',
+      '...oaaao.obbbbo.',
+      '...obbbo.obbbbo.',
+      '...oo.oo..oooo..',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], 12, ['...oooo...oooo..', '...oo..oo.......', '..oo....oo......'])];
+  S.SPRITE_DATA.halberd = [[
+      '...........w....',
+      '..........wwww..',
+      '...........kww..',
+      '....oyo....kw...',
+      '...oaaao...k....',
+      '...osssoo..k....',
+      '....ssso...k....',
+      '...oaaaasssk....',
+      '..oabaaao..k....',
+      '..oabaaao..k....',
+      '...oaaao...k....',
+      '...obbbo...k....',
+      '...oo.oo...k....',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], withRows([
+      '...........w....',
+      '..........wwww..',
+      '...........kww..',
+      '....oyo....kw...',
+      '...oaaao...k....',
+      '...osssoo..k....',
+      '....ssso...k....',
+      '...oaaaasssk....',
+      '..oabaaao..k....',
+      '..oabaaao..k....',
+      '...oaaao...k....',
+      '...obbbo...k....',
+      '...oo.oo...k....',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], 12, CLS_WALK)];
+  S.SPRITE_DATA.crossbow = [[
+      '................',
+      '................',
+      '................',
+      '...ooooo........',
+      '....oaaao.......',
+      '...osssoo....k..',
+      '....ssso.....k..',
+      '...oaaaasskkkkw.',
+      '..oabaaao....k..',
+      '..oabaaao....k..',
+      '...oaaao........',
+      '...obbbo........',
+      '...oo.oo........',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], withRows([
+      '................',
+      '................',
+      '................',
+      '...ooooo........',
+      '....oaaao.......',
+      '...osssoo....k..',
+      '....ssso.....k..',
+      '...oaaaasskkkkw.',
+      '..oabaaao....k..',
+      '..oabaaao....k..',
+      '...oaaao........',
+      '...obbbo........',
+      '...oo.oo........',
+      '...oo.oo........',
+      '..ooo.ooo.......',
+      '................'
+    ], 12, ['...oooo.........', '...oo..oo.......', '..oo....oo......'])];
+  S.SPRITE_DATA.strategist = [[
+      '................',
+      '................',
+      '....nnn.........',
+      '...onnno........',
+      '...osssoo.......',
+      '....ssso...tt...',
+      '...oaaaao.tttt..',
+      '..oaaaaaosstt...',
+      '..oayaaao.k.....',
+      '..oaaaaao.......',
+      '..oabaaao.......',
+      '..oaaaaao.......',
+      '.oaaaaaaao......',
+      '.oabaaabao......',
+      '.ooooooooo......',
+      '................'
+    ], [
+      '................',
+      '................',
+      '....nnn.........',
+      '...onnno........',
+      '...osssoo..tt...',
+      '....ssso..tttt..',
+      '...oaaaao.stt...',
+      '..oaaaaaos......',
+      '..oayaaao.k.....',
+      '..oaaaaao.......',
+      '..oabaaao.......',
+      '..oaaaaao.......',
+      '.oaaaaaaao......',
+      '.oabaaabao......',
+      '.ooooooooo......',
+      '................'
+    ]];
+  S.SPRITE_DATA.heavycav = [[
+      '.......oyo......',
+      '......oaaao...w.',
+      '......osssoo..w.',
+      '.......ssso..k..',
+      '......oaaassk...',
+      '.....oabaaaok.oo',
+      '.....oaaaaaoowHo',
+      '..o.oobbbbbohwHo',
+      '.oHobbbbbbbbbbho',
+      '.oHhbababababoo.',
+      '..ohbbbbbbbbbo..',
+      '...ohhhoooohhho.',
+      '...ohoho..ohoho.',
+      '...ohoho..ohoho.',
+      '...ooooo..ooooo.',
+      '................'
+    ], withRows([
+      '.......oyo......',
+      '......oaaao...w.',
+      '......osssoo..w.',
+      '.......ssso..k..',
+      '......oaaassk...',
+      '.....oabaaaok.oo',
+      '.....oaaaaaoowHo',
+      '..o.oobbbbbohwHo',
+      '.oHobbbbbbbbbbho',
+      '.oHhbababababoo.',
+      '..ohbbbbbbbbbo..',
+      '...ohhhoooohhho.',
+      '...ohoho..ohoho.',
+      '...ohoho..ohoho.',
+      '...ooooo..ooooo.',
+      '................'
+    ], CAV_LEGS_AT, CAVALRY_LEGS)];
+  S.SPRITE_DATA.horsearcher = [[
+      '.......ooo...k..',
+      '......oaaao...k.',
+      '......osssoosskk',
+      '.......ssso...k.',
+      '......oaaas..k..',
+      '.....oabaaao..oo',
+      '.....oaaaaaoohHo',
+      '..o.oobbbbbohhHo',
+      '.oHohhhhhhhhhhho',
+      '.oHhhhhhhhhhhoo.',
+      '..ohhhhhhhhhho..',
+      '...ohhhoooohhho.',
+      '...ohoho..ohoho.',
+      '...ohoho..ohoho.',
+      '...ooooo..ooooo.',
+      '................'
+    ], withRows([
+      '.......ooo...k..',
+      '......oaaao...k.',
+      '......osssoosskk',
+      '.......ssso...k.',
+      '......oaaas..k..',
+      '.....oabaaao..oo',
+      '.....oaaaaaoohHo',
+      '..o.oobbbbbohhHo',
+      '.oHohhhhhhhhhhho',
+      '.oHhhhhhhhhhhoo.',
+      '..ohhhhhhhhhho..',
+      '...ohhhoooohhho.',
+      '...ohoho..ohoho.',
+      '...ohoho..ohoho.',
+      '...ooooo..ooooo.',
+      '................'
+    ], CAV_LEGS_AT, CAVALRY_LEGS)];
   S.SPRITE_DATA.sorcerer = [[
       '................',
       '...........y....',
@@ -528,6 +741,17 @@
       }
     }
     return out;
+  };
+
+  // 營舍、酒館卡片上的小圖示 (我軍配色，放大 2 倍)
+  var iconCache = {};
+  S.classIcon = function (cls) {
+    if (iconCache[cls]) return iconCache[cls];
+    var data = S.SPRITE_DATA[cls] || S.SPRITE_DATA[(S.CLASSES[cls] || {}).type] || S.SPRITE_DATA.spear;
+    var src = paint(data[0], merge(COMMON, S.SIDE_PALETTES[0]));
+    var c = document.createElement('canvas'); c.width = c.height = 32;
+    var g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(src, 0, 0, 32, 32);
+    return (iconCache[cls] = c.toDataURL());
   };
 
   S.buildPortrait = function (side, army) {

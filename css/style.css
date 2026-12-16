@@ -511,3 +511,7 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .dismiss-bar { background: rgba(200,60,40,0.18); border: 1px solid #c05040; border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
 .card.dsel { outline: 2px solid #ff6040; background: rgba(200,60,40,0.18); }
 .card .dcheck { float: right; font-size: 18px; color: #ff9070; }
+/* 職業圖示與專屬能力 */
+.cicon { width: 32px; height: 32px; image-rendering: pixelated; float: left; margin: -2px 6px 0 -2px; }
+.trait { color: #f0c060; }
+.ucard .trait { color: #f0c060; }

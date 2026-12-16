@@ -642,8 +642,9 @@
 
   // 勢力範圍：依最近的城上色，邊界畫深一點
   var tintCache = null, tintKey = '';
-  function tint(w) {
-    var key = w.owner.join(',');
+  // pol = 勢力圖模式：實心上色；一般模式淡淡上色。邊界都是 2 格寬的深色線
+  function tint(w, pol) {
+    var key = w.owner.join(',') + (pol ? '|p' : '');
     if (tintCache && key === tintKey) return tintCache;
     var c = document.createElement('canvas'); c.width = GW; c.height = GH;
     var g = c.getContext('2d'), img = g.createImageData(GW, GH), d = img.data;
@@ -652,9 +653,15 @@
     for (var q = 0; q < GW * GH; q++) {
       if (!landMask[q] || nearest[q] < 0) continue;
       var f = w.owner[nearest[q]], col = cols[f], x = q % GW, y = Math.floor(q / GW);
-      var edge = (x > 0 && nearest[q - 1] >= 0 && w.owner[nearest[q - 1]] !== f) || (y > 0 && nearest[q - GW] >= 0 && w.owner[nearest[q - GW]] !== f) ||
-                 (x < GW - 1 && nearest[q + 1] >= 0 && w.owner[nearest[q + 1]] !== f) || (y < GH - 1 && nearest[q + GW] >= 0 && w.owner[nearest[q + GW]] !== f);
-      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 220 : f === 'player' ? 92 : 66;
+      var edge = 0;   // 0 內部、1 緊貼邊界、2 邊界內側第二格
+      for (var dy2 = -2; dy2 <= 2 && edge !== 1; dy2++) for (var dx2 = -2; dx2 <= 2; dx2++) {
+        var xx = x + dx2, yy = y + dy2; if (xx < 0 || yy < 0 || xx >= GW || yy >= GH) continue;
+        var qq = yy * GW + xx; if (nearest[qq] < 0 || !landMask[qq] || w.owner[nearest[qq]] === f) continue;
+        var dd2 = Math.max(Math.abs(dx2), Math.abs(dy2)); if (dd2 === 1) { edge = 1; break; } if (dd2 === 2) edge = 2;
+      }
+      var o = q * 4;
+      if (edge === 1) { d[o] = col[0] * 0.45; d[o + 1] = col[1] * 0.45; d[o + 2] = col[2] * 0.45; d[o + 3] = 235; }   // 深色邊界線
+      else { d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 230 : pol ? 175 : f === 'player' ? 120 : 92; }
     }
     g.putImageData(img, 0, 0);
     tintCache = c; tintKey = key;
@@ -715,13 +722,15 @@
     if (cv.width !== want) { cv.width = want; cv.height = Math.round(want * MH / MW); }
     g.setTransform(cv.width / MW, 0, 0, cv.height / MH, 0, 0);
     g.imageSmoothingEnabled = false;
+    var pol = !!ui.political;
     g.drawImage(base, 0, 0, MW, MH);
-    g.drawImage(tint(w), 0, 0, MW, MH);
+    if (pol) { g.fillStyle = 'rgba(236,228,208,0.55)'; g.fillRect(0, 0, MW, MH); }   // 勢力圖：地形淡化
+    g.drawImage(tint(w, pol), 0, 0, MW, MH);
     // 道路
     LINKS.forEach(function (l) {
       var a = NODES[BYID[l[0]]], b = NODES[BYID[l[1]]], ia = BYID[l[0]], ib = BYID[l[1]];
       var hot = (ia === w.at || ib === w.at);
-      g.strokeStyle = hot ? 'rgba(255,236,170,0.95)' : 'rgba(70,50,34,0.55)'; g.lineWidth = hot ? 3 : 2;
+      g.strokeStyle = hot ? 'rgba(255,236,170,0.95)' : pol ? 'rgba(70,50,34,0.3)' : 'rgba(70,50,34,0.55)'; g.lineWidth = hot ? 3 : pol ? 1.5 : 2;
       g.setLineDash(hot ? [] : [5, 4]);
       g.beginPath(); g.moveTo(px(a[2]), py(a[3])); g.lineTo(px(b[2]), py(b[3])); g.stroke();
     });
@@ -731,6 +740,7 @@
     g.textAlign = 'center';
     CAMPS.forEach(function (c, k) {
       var x = px(c[2]), y = py(c[3]), open = campOpen(w, k), near = campNear(w, k);
+      if (pol && !near) return;   // 勢力圖：只畫鄰近的討伐點
       g.globalAlpha = open ? 1 : 0.45;
       if (ui.sel === CAMP0 + k) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 16 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
       if (w.camps[k].boss && open) { g.fillStyle = '#ff5040'; g.font = 'bold 12px sans-serif'; g.fillText('★', x + 10, y - 10); }
@@ -750,13 +760,18 @@
       if (ui.sel === i) { g.strokeStyle = '#fff6c0'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 4, 22 + Math.sin(now / 160) * 2, 0, 6.283); g.stroke(); }
       if (w.threat && w.threat.node === i) { g.fillStyle = 'rgba(230,40,30,' + (0.35 + Math.sin(now / 120) * 0.2) + ')'; g.beginPath(); g.arc(x, y - 4, 20, 0, 6.283); g.fill(); }
       if (near && f !== 'player') { g.strokeStyle = 'rgba(255,90,60,0.9)'; g.lineWidth = 2; g.setLineDash([4, 3]); g.beginPath(); g.arc(x, y - 4, 17, 0, 6.283); g.stroke(); g.setLineDash([]); }
-      if (ICONS.complete && ICONS.naturalWidth) {
+      if (pol) {                    // 勢力圖：城是勢力色的圓點 (首都較大、有金框)
+        var rr = n[6] === 'k' ? 7 : 5;
+        g.fillStyle = '#1a120c'; g.beginPath(); g.arc(x, y - 2, rr + 2, 0, 6.283); g.fill();
+        g.fillStyle = n[6] === 'k' ? '#f0d060' : '#f4ecd8'; g.beginPath(); g.arc(x, y - 2, rr + 1, 0, 6.283); g.fill();
+        g.fillStyle = col; g.beginPath(); g.arc(x, y - 2, rr, 0, 6.283); g.fill();
+      } else if (ICONS.complete && ICONS.naturalWidth) {
         var key = n[6] === 'k' ? 'capital' : n[6] === 'p' ? 'pass' : n[4] >= 3 ? 'town' : 'village', rc = ICON_RECT[key];
         var sc = key === 'capital' ? 1.25 : 1.5, iw = rc[2] * sc, ih = rc[3] * sc, ix0 = Math.round(x - iw / 2), iy0 = Math.round(y + 6 - ih);
         g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y + 5, iw / 2 + 2, 5, 0, 0, 6.283); g.fill();
         g.drawImage(ICONS, rc[0], rc[1], rc[2], rc[3], ix0, iy0, iw, ih);
       } else icon(g, x, y, n[6], col, n[4]);
-      banner(g, x + 9, y - 6, f, now, n[6] === 'k' || n[4] >= 4);   // 勢力大旗
+      if (!pol) banner(g, x + 9, y - 6, f, now, n[6] === 'k' || n[4] >= 4);   // 勢力大旗 (勢力圖改用大字勢力名)
       var tr = f !== 'player' && cityTrait(w, i);   // 城的強弱標記
       if (tr && tr !== 'weak') {
         var mark = tr === 'tyrant' ? '☠' : tr === 'heroes' ? '▲▲' : '▲';
@@ -764,9 +779,10 @@
         g.strokeText(mark, x - 8, y - 6); g.fillStyle = TRAITS[tr].color; g.fillText(mark, x - 8, y - 6);
       }
     });
+    regionLabels(g, w, pol);
     NODES.forEach(function (n, i) {      // 城名最後畫，才不會被隔壁城的旗子蓋住
       var x = px(n[2]), y = py(n[3]), f = w.owner[i];
-      var label = n[1], fs = n[6] === 'k' || n[4] >= 4 ? 14 : 12;
+      var label = n[1], fs = pol ? 11 : n[6] === 'k' || n[4] >= 4 ? 14 : 12;
       g.font = 'bold ' + fs + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
       var tw = g.measureText(label).width + 8;
       g.fillStyle = 'rgba(20,16,12,0.72)'; g.fillRect(x - tw / 2, y + 7, tw, fs + 5);
@@ -798,6 +814,26 @@
     g.fillText(monthText(w.turn), 18, 28);
     g.fillStyle = '#d8ccb0'; g.font = '13px "Microsoft JhengHei", sans-serif';
     g.fillText('領地 ' + owned(w) + ' / ' + NODES.length + ' 座城', 18, 47);
+  }
+  // 勢力名大字：同一勢力相連的城算一塊，寫在那一塊的中間 (兩座城以上才寫；勢力圖每塊都寫)
+  function regionLabels(g, w, pol) {
+    var seen = {};
+    NODES.forEach(function (n, i) {
+      if (seen[i]) return;
+      var f = w.owner[i], grp = [i], k = 0; seen[i] = 1;
+      while (k < grp.length) { ADJ[grp[k++]].forEach(function (j) { if (!seen[j] && w.owner[j] === f) { seen[j] = 1; grp.push(j); } }); }
+      if (grp.length < (pol ? 1 : 2)) return;
+      var sx = 0, sy = 0; grp.forEach(function (j) { sx += px(NODES[j][2]); sy += py(NODES[j][3]); });
+      var cx = sx / grp.length, cy = sy / grp.length + (grp.length === 1 ? -26 : -14);
+      var name = f === 'player' ? '我軍' : F[f].name, fs = Math.min(pol ? 30 : 24, (pol ? 15 : 13) + grp.length * 2);
+      g.font = 'bold ' + fs + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif'; g.textAlign = 'center';
+      g.globalAlpha = pol ? 0.95 : 0.72; g.lineJoin = 'round';
+      g.lineWidth = 5; g.strokeStyle = 'rgba(20,12,8,0.85)'; g.strokeText(name, cx, cy);
+      var col = F[f].color, r = parseInt(col.substr(1, 2), 16), gg = parseInt(col.substr(3, 2), 16), b = parseInt(col.substr(5, 2), 16);
+      g.fillStyle = 'rgb(' + Math.min(255, r + 70) + ',' + Math.min(255, gg + 70) + ',' + Math.min(255, b + 70) + ')';   // 勢力色調亮，深色描邊上看得清楚
+      g.fillText(name, cx, cy);
+      g.globalAlpha = 1;
+    });
   }
   function at(w, x, y) {
     var best = -1, bd = 24 * 24;

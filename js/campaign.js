@@ -945,6 +945,11 @@
     } else if (d.detail) {
       showDetail();
       return;
+    } else if (d.mappol) {
+      mapUI.political = d.mappol === 'pol'; sfx('click');
+      try { localStorage.setItem('sango2.mapPol', mapUI.political ? '1' : '0'); } catch (e) { /* 無痕模式 */ }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-mappol]'), function (x) { x.classList.toggle('on', (x.dataset.mappol === 'pol') === mapUI.political); });
+      return;
     } else if (d.slots) {
       sfx('click'); showSlots();
       return;
@@ -1011,7 +1016,8 @@
   });
 
   // ======================= 天下大地圖 =======================
-  var W = S.World, mapUI = { sel: -1, march: null, name: '' }, mapRAF = 0;
+  var W = S.World, mapUI = { sel: -1, march: null, name: '', political: true }, mapRAF = 0;
+  try { mapUI.political = localStorage.getItem('sango2.mapPol') !== '0'; } catch (e) { /* 無痕模式 */ }   // 預設勢力圖
   function world() { return profile.world; }
   function worldOpts() { var w = profile.world || {}; return { strength: w.strength, growth: w.growth }; }
 
@@ -1074,7 +1080,8 @@
         var dd = S.DIFFICULTIES[k];
         return '<button class="diff' + (k === diffKey() ? ' selected' : '') + '" data-diff="' + k + '" style="--dc:' + dd.color + '">' + dd.name + '</button>';
       }).join('') + '</div>' : '') +
-      '<div class="growths">敵人成長速度：' + W.GROWTH_KEYS.map(function (k) {
+      '<div class="growths">地圖：<button class="tiny' + (mapUI.political ? '' : ' on') + '" data-mappol="terrain">🏞 地形</button><button class="tiny' + (mapUI.political ? ' on' : '') + '" data-mappol="pol">🚩 勢力圖</button>　' +
+        '敵人成長速度：' + W.GROWTH_KEYS.map(function (k) {
         return '<button class="tiny' + (k === w.growth ? ' on' : '') + '" data-growth="' + k + '" title="每個月敵人的等級、隊數、武將品質的成長倍率">' + W.GROWTH[k].name + ' ×' + W.GROWTH[k].m + '</button>';
       }).join('') + '　<small class="muted">城的強弱：' + (W.STRENGTH[w.strength] || '隨機') + '</small></div>' +
       '<p class="muted small">出戰上限 ' + C.MAX_UNITS + ' 隊（領地每 3 座城 +1，最多 9 隊）・已統一：' +

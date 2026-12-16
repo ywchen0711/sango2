@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 global.window = {};
-for (const f of ['i18n.js', 'config.js', 'items.js', 'soldiers.js', 'explore.js', 'sprites.js', 'battle.js', 'tactics.js', 'elites.js', 'skills.js', 'world.js']) {
+for (const f of ['i18n.js', 'config.js', 'items.js', 'soldiers.js', 'explore.js', 'sprites.js', 'fieldgen.js', 'battle.js', 'tactics.js', 'elites.js', 'skills.js', 'world.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
 }
 const S = window.Sango, C = S.CAMPAIGN, W = S.World;
@@ -79,7 +79,7 @@ function spend(p) {
 
 function battle(p, st) {
   const b = new S.Battle([S.playerArmy(p), Object.assign({}, st.general, { units: st.units.slice() })],
-    { levels: [S.playerLevels(p), S.stageLevels(st, diff)], control: [false, false], autoTactics: [true, false], eliteChance: D.elite, ilvl: ilvlOf(st), siege: st.siege });
+    { levels: [S.playerLevels(p), S.stageLevels(st, diff)], control: [false, false], autoTactics: [true, false], eliteChance: D.elite, ilvl: ilvlOf(st), siege: st.siege, field: st.field });
   let guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
   return b;
 }

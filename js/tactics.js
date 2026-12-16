@@ -152,7 +152,7 @@
       else this.applyTargetTactic(side, id, tx, ty);
     } else if (tc.healAll) {                      // 回春：全軍回復兵力、解除燃燒
       var hpct = tc.healAll.base + army[tc.healAll.from] / tc.healAll.scale;
-      this.alive(side).forEach(function (a) {
+      this.fighters(side).forEach(function (a) {
         var amt = Math.round(a.maxHp * hpct);
         a.hp = Math.min(a.maxHp, a.hp + amt);
         a.buffs = a.buffs.filter(function (bf) { return bf.kind !== 'burn'; });
@@ -220,7 +220,7 @@
         self.addBuff(t, { kind: 'stat', stat: 'spr', mul: tc.debuff.mul, t: tc.debuff.dur });
         self.addText(t, S.t('連環'), tc.color, 0.9, -0.9);
       }
-      if (tc.knock) self.knockback(t, side === 0 ? 1 : -1, 0);   // 火牛：往敵陣方向撞退
+      if (tc.knock) self.knockback(t, side === self.leftSide ? 1 : -1, 0);   // 火牛：往敵陣方向撞退
       if (tc.stun) {
         self.addBuff(t, { kind: 'stun', t: tc.stun });
         self.addText(t, S.t('混亂'), '#e070ff', 0.9, -0.4);
@@ -446,7 +446,7 @@
     this.sound(chest.item === 'trap' ? 'boom' : 'chest', u);
 
     if (it.heal) this.heal(u, u.maxHp * it.heal);
-    if (it.healAll) this.alive(u.side).forEach(function (a) { self.heal(a, a.maxHp * it.healAll); });
+    if (it.healAll) this.fighters(u.side).forEach(function (a) { self.heal(a, a.maxHp * it.healAll); });
     if (it.command) this.gainCommand(u.side, it.command);
     if (it.buff) this.addBuff(u, { kind: 'stat', stat: it.buff.stat, mul: it.buff.mul, t: it.buff.dur });
     if (it.damage) {

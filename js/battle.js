@@ -33,7 +33,7 @@
     this.homeX = x; this.homeY = y;   // 布陣位置 (主將待機時退回)
     this.fromX = x; this.fromY = y;   // 移動起點 (繪製用)
     this.moveT = 0; this.moveDur = 0; this.walkT = 0;
-    this.facing = side === 0 ? 1 : -1;
+    this.facing = side === (battle.leftSide || 0) ? 1 : -1;
     var rng = battle.rng;
     function roll(v) { return Math.max(1, Math.round(v * (1 + (rng() * 2 - 1) * S.STAT_VARIANCE))); }
     if (this.isGeneral) {
@@ -147,7 +147,9 @@
     this.generals = [null, null];
     // 地圖：一般戰鬥用 S.MAP；探索模式 (opts.explore，見 explore.js) 用產生的大地圖
     this.explore = opts.explore || null;
-    this.map = this.explore ? this.explore.map : S.MAP;
+    this.field = !this.explore && opts.field && opts.field.map ? opts.field : null;   // 天下模式的隨機戰場 (fieldgen.js)
+    this.leftSide = this.field ? this.field.leftSide : 0;   // 哪一方在左邊布陣 (依兩城的東西位置)
+    this.map = this.explore ? this.explore.map : this.field ? this.field.map : S.MAP;
     this.cols = this.map[0].length;
     this.rows = this.map.length;
     this.timeLimit = this.explore ? Infinity : S.TIME_LIMIT;
@@ -175,14 +177,15 @@
       this.occ = new Array(this.cols * this.rows);
       for (var y = 0; y < this.rows; y++) {
         for (var x = 0; x < this.cols; x++) {
-          this.walls[this.idx(x, y)] = this.map[y][x] === '#';
+          this.walls[this.idx(x, y)] = this.field ? !!(S.TERRAIN[this.map[y][x]] || {}).wall : this.map[y][x] === '#';
           this.occ[this.idx(x, y)] = null;
         }
       }
     }
     if (this.explore) this.deployExplore();
     else { this.deploy(0); this.deploy(1); }
-    if (opts.siege && !this.explore) this.placeTowers(opts.siege);   // 攻城戰：守方的箭塔
+    if (this.field && opts.siege) this.placeCastle(opts.siege.side);   // 隨機戰場：城門與城牆上的箭塔
+    else if (opts.siege && !this.explore) this.placeTowers(opts.siege);   // 攻城戰：守方的箭塔
     if (opts.eliteChance && !this.explore) this.rollElites(opts.eliteChance);   // 一般出征：敵兵依機率成為精英
     if (!this.explore && !this.control[1] && opts.aiStance !== false) this.aiStance(1);   // 電腦方擺陣
     // 玩家操控的主將一開場就出陣 (沒有被操控時自己找最近的敵人)；電腦方的主將照舊先在後方觀望
@@ -255,7 +258,7 @@
   };
   var NO_TERRAIN = {};
   Battle.prototype.terrainAt = function (x, y) {
-    return (this.explore && this.inBounds(x, y) && S.TERRAIN[this.map[y][x]]) || NO_TERRAIN;
+    return ((this.explore || this.field) && this.inBounds(x, y) && S.TERRAIN[this.map[y][x]]) || NO_TERRAIN;
   };
 
   // 走進洞穴 / 迷宮的入口 (或出口)：我軍全部跟著主將換到另一個區域；其他區域的敵人暫停不動
@@ -508,17 +511,23 @@
   Battle.prototype.deploy = function (side) {
     var army = this.armies[side];
     var self = this;
+    var f = this.field, sally = f && f.outside && f.outside.length && side === f.defender ? f.outside.slice() : null;
     function place(type, preset) {
+      // 守城：步兵、騎兵在城門前列陣 (弓兵、主將與遠程兵留在城裡)
+      var ranged = preset ? preset.ranged : !!(S.UNIT_TYPES[type] || {}).ranged;
+      if (sally && type !== 'general' && !ranged) {
+        while (sally.length) { var c = sally.shift(); if (self.isFree(c[0], c[1], null)) return self.addUnit(side, type, c[0], c[1], army, preset); }
+      }
       var slots = S.FORMATION[type] || S.FORMATION[S.baseType(type)] || [];
       for (var i = 0; i < slots.length; i++) {
-        var x = side === 0 ? slots[i][0] : self.cols - 1 - slots[i][0];
-        var y = slots[i][1];
+        var x = side === self.leftSide ? slots[i][0] : self.cols - 1 - slots[i][0];
+        var y = slots[i][1] + (self.field ? self.field.shift[side] : 0);   // 隨機戰場：依南北位置上下錯開
         if (self.isFree(x, y, null)) return self.addUnit(side, type, x, y, army, preset);
       }
       // 陣型格用完：找己方半場任一空格
       for (var cx = 0; cx < self.cols / 2; cx++) {
         for (var cy = 0; cy < self.rows; cy++) {
-          var px = side === 0 ? cx : self.cols - 1 - cx;
+          var px = side === self.leftSide ? cx : self.cols - 1 - cx;
           if (self.isFree(px, cy, null)) return self.addUnit(side, type, px, cy, army, preset);
         }
       }
@@ -543,6 +552,23 @@
     }
     this.towers = this.units.filter(function (u) { return u.structure; }).length;
     if (this.towers) this.log.push(S.t('守方有 ') + this.towers + S.t(' 座箭塔'));
+  };
+  // 隨機戰場的城：城門 (擋路，要打破才進得去) 與城牆上的箭塔
+  Battle.prototype.placeCastle = function (side) {
+    var self = this, army = this.armies[side], f = this.field;
+    f.gates.forEach(function (p) {
+      if (!self.isFree(p[0], p[1], null)) return;
+      var gt = self.addUnit(side, 'gate', p[0], p[1], army);
+      gt.engaged = true;
+    });
+    f.towers.forEach(function (p) {
+      if (!self.isFree(p[0], p[1], null)) return;
+      var t = self.addUnit(side, 'tower', p[0], p[1], army);
+      t.facing = side === self.leftSide ? 1 : -1; t.engaged = true;
+    });
+    this.towers = this.units.filter(function (u) { return u.type === 'tower'; }).length;
+    this.gates = this.units.filter(function (u) { return u.type === 'gate'; }).length;
+    if (this.gates) this.log.push(S.t('守方有 ') + this.gates + S.t(' 道城門、') + this.towers + S.t(' 座箭塔'));
   };
   Battle.prototype.fighters = function (side) { return this.alive(side).filter(function (u) { return !u.structure; }); };
 
@@ -633,7 +659,8 @@
 
   Battle.prototype.think = function (u) {
     var enemies = this.alive(1 - u.side);
-    if (u.structure) {            // 箭塔：只射射程內的敵人
+    if (u.structure) {            // 箭塔：只射射程內的敵人 (城門不會攻擊)
+      if (!u.atk) { u.thinkCd = 1; return; }
       if (!this.tryAttack(u, enemies.filter(function (e) { return !e.structure; }))) u.thinkCd = 0.25;
       return;
     }
@@ -861,7 +888,7 @@
       var minD = Infinity;
       for (var i = 0; i < enemies.length; i++) minD = Math.min(minD, cheb(nx, ny, enemies[i].x, enemies[i].y));
       if (minD <= 1) continue;
-      var score = minD + (u.side === 0 ? -nx : nx) * 0.1;
+      var score = minD + (u.side === this.leftSide ? -nx : nx) * 0.1;
       if (score > bestScore) { bestScore = score; best = { x: nx, y: ny }; }
     }
     return best;
@@ -1049,7 +1076,7 @@
 
   // 輔助類魔法特技 (治療 / 鼓舞)；沒有合適對象時回傳 false，改用一般攻擊
   Battle.prototype.castSupport = function (u, sk) {
-    var allies = this.alive(u.side);
+    var allies = this.fighters(u.side);   // 城門、箭塔不吃治療與增益
     var self = this;
     if (sk.heal) {
       var best = null, low = 0.7;

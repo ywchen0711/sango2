@@ -40,7 +40,9 @@
     'f': { name: S.t('森林'), move: 1.25, rangedDef: 0.75, desc: S.t('移動稍慢，受到的遠程傷害 -25%') },
     's': { name: S.t('沼澤'), move: 1.7, desc: S.t('移動很慢') },
     'i': { name: S.t('冰原'), move: 0.75, desc: S.t('移動加快') },
-    'l': { name: S.t('熔岩'), move: 1.1, burn: 0.04, desc: S.t('站在上面每秒損失 4% 兵力') }
+    'l': { name: S.t('熔岩'), move: 1.1, burn: 0.04, desc: S.t('站在上面每秒損失 4% 兵力') },
+    'W': { name: S.t('城牆'), wall: true },
+    '=': { name: S.t('淺灘'), move: 1.3, desc: S.t('涉水渡河，移動稍慢') }
   };
 
   // ---- 動物：aggro = 我軍靠近幾格會被驚動；passive = 不攻擊、會逃跑 ----

@@ -92,6 +92,10 @@ window.Sango = window.Sango || {};
   S.UNIT_TYPES.tower = { name: S.t('箭塔'), hp: 360, mp: 0, atk: 13, def: 16, int: 0, spr: 14,
                          range: 5, moveTime: 99, attackTime: 1.6, ranged: true, meleePenalty: 1, structure: true,
                          skills: { phys: [], magic: [] } };
+  // 城門 (隨機戰場的城池 / 關隘)：擋住城牆的缺口，不會攻擊；打破了攻方才進得去 (守方自己也出不去，只能從城牆上放箭)
+  S.UNIT_TYPES.gate = { name: S.t('城門'), hp: 520, mp: 0, atk: 0, def: 20, int: 0, spr: 40,
+                        range: 1, moveTime: 99, attackTime: 99, meleePenalty: 1, structure: true,
+                        skills: { phys: [], magic: [] } };
   S.baseType = function (t) { var d = S.UNIT_TYPES[t]; return (d && d.base) || t; };
   S.STAT_VARIANCE = 0.15;
 

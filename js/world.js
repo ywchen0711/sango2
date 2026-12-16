@@ -237,7 +237,8 @@
                     : { name: bossName, hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
       units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
       gold: Math.round((40 + 25 * tier + 4 * own) * heat), exp: Math.round((70 + 40 * tier + 7 * own) * heat), heat: heat,
-      drops: null, camp: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1))
+      drops: null, camp: k, faction: null, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
+      field: battlefield([NODES[w.at][2], NODES[w.at][3]], [c[2], c[3]], 0, null, 0, k * 7919 + w.turn * 131 + 5)
     };
   }
   function campCleared(w, k) {
@@ -286,8 +287,66 @@
       gold: Math.round((60 + 35 * tier + 5 * own) * (defend ? 0.8 : 1)),
       exp: Math.round((80 + 45 * tier + 8 * own) * (defend ? 0.8 : 1)),
       drops: !defend && !w.taken[i] ? (n[8] || (n[6] === 'k' ? [{ quality: 'magic' }] : null)) : null,
-      node: i, faction: f, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1))
+      node: i, faction: f, scale: Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)),
+      // 戰場：依出兵 (或來犯) 的城和這座城的相對位置、沿途的河流與山地產生
+      field: (function () {
+        var from = defend ? origin(w, i, f) : (w.at !== i ? w.at : origin(w, i, 'player'));
+        var towers = defend ? 1 + ((w.forts || {})[i] || 0) : Math.min(4, (tier <= 1 ? 1 : tier <= 3 ? 2 : 3) + (n[6] === 'c' ? 0 : 1));
+        return battlefield([NODES[from][2], NODES[from][3]], [n[2], n[3]], defend ? 1 : 0,
+          n[6] === 'p' ? 'pass' : n[6] === 'k' && tier >= 3 ? 'capital' : 'city', towers, i * 7919 + w.turn * 131 + (defend ? 17 : 0), from);
+      })()
     };
+  }
+  // 來犯 / 出兵的城：相鄰、屬於該勢力的城 (沒有就任一相鄰的城)
+  function origin(w, i, f) {
+    var adj = ADJ[i].filter(function (j) { return w.owner[j] === f; });
+    return (adj.length ? adj : ADJ[i].length ? ADJ[i] : [i])[0];
+  }
+
+  // ======================= 戰場地理 =======================
+  // a = 攻方所在 [經度, 緯度]，b = 戰場 (守方)；attacker：攻方是我方 (0) 還是敵方 (1)
+  function battlefield(a, b, attacker, castle, towers, seed, fromIdx) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    var river = RIVERS.some(function (r) { return crosses(a, b, r); });
+    var moat = !!castle && castle !== 'pass' && RIVERS.some(function (r) { return riverDist(b, r) < 0.45; });
+    var mount = 0;
+    MOUNTS.forEach(function (m) {
+      [mid, b].forEach(function (p) {
+        var ex = (p[0] - m[0]) / (m[2] + 0.6), ey = (p[1] - m[1]) / (m[3] + 0.6);
+        mount = Math.max(mount, m[4] * Math.exp(-(ex * ex + ey * ey)));
+      });
+    });
+    if (b[0] < 104) mount = Math.max(mount, 0.5);   // 西南、西北多山
+    var south = Math.max(0, Math.min(1, (32 - mid[1]) / 7));
+    var g = { seed: seed, attacker: attacker, attackerLeft: dx >= 0, north: -dy / dist, castle: castle, towers: towers,
+              moat: moat, river: river, mount: Math.min(1, mount), south: south };
+    var f = S.genField ? S.genField(g) : null;
+    if (!f) return null;
+    var dirs = ['東', '東北', '北', '西北', '西', '西南', '南', '東南'];
+    var ang = Math.atan2(-dy, -dx), k = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;   // 攻方從哪個方向來
+    f.from = fromIdx != null ? NODES[fromIdx][1] : null;
+    f.dir = dirs[k];
+    f.river = river; f.moat = moat; f.castle = castle;
+    return f;
+  }
+  function crosses(a, b, line) {
+    for (var i = 0; i + 1 < line.length; i++) if (segX(a, b, line[i], line[i + 1])) return true;
+    return false;
+  }
+  function segX(p1, p2, p3, p4) {
+    function o(a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); }
+    return o(p1, p2, p3) * o(p1, p2, p4) < 0 && o(p3, p4, p1) * o(p3, p4, p2) < 0;
+  }
+  function riverDist(p, line) {
+    var best = 1e9;
+    for (var i = 0; i + 1 < line.length; i++) {
+      var a = line[i], b = line[i + 1], vx = b[0] - a[0], vy = b[1] - a[1];
+      var t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / (vx * vx + vy * vy)));
+      var qx = a[0] + vx * t - p[0], qy = a[1] + vy * t - p[1];
+      best = Math.min(best, Math.sqrt(qx * qx + qy * qy));
+    }
+    return best;
   }
 
   // 攻下一座城

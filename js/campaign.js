@@ -229,7 +229,7 @@
     return !!(profile.unified || {})[S.DIFFICULTY_KEYS[i - 1]];
   }
   function stageIlvl(i) { return Math.min(S.MAX_ILVL, i + 1 + D().ilvl); }
-  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf, siege: cur && !exploring ? cur.siege : null }; }
+  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf, siege: cur && !exploring ? cur.siege : null, field: cur && !exploring ? cur.field : null }; }
 
   function playerArmy() { return S.playerArmy(profile); }
   function playerLevels() { return S.playerLevels(profile); }
@@ -908,7 +908,7 @@
       var st = W.stage(w, i);
       h += '<p>守將 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + st.general[k]; }).join(' ') + '）<br>' +
         '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = st.units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ') +
-        '　Lv' + st.lv.spear + '<br>🏯 箭塔 ×' + st.siege.towers + ' <small class="muted">（射程 5，會射靠近的部隊；可以拆掉，兵力打光就算贏）</small>' +
+        '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) +
         '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗' +
         (st.drops ? '＋' + st.drops.map(function (dr) {
           if (dr.unique) return '<span class="q-unique">' + S.UNIQUES[dr.unique].name + '</span>';
@@ -937,7 +937,7 @@
     if (!open) return h + '<p>已經討伐過了，大約 ' + (w.camps[k].until - w.turn) + ' 個月後又會聚集。</p></div>';
     h += '<p>首領 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (q) { return S.STAT_NAMES[q] + st.general[q]; }).join(' ') + '）<br>' +
       '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (q) { var n = st.units.filter(function (u) { return u === q; }).length; return n ? unitName(q) + '×' + n : ''; }).filter(Boolean).join(' ') +
-      '　Lv' + st.lv.spear + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗＋隨機裝備 (iLv' + stageIlvl(st.scale) + ')' +
+      '　Lv' + st.lv.spear + fieldLine(st.field, null) + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗＋隨機裝備 (iLv' + stageIlvl(st.scale) + ')' +
       (st.boss ? '<br><b class="q-unique">★ 敗走的名將 ' + st.boss + ' 盤據在此！</b>' + sigLine(st.boss) : '') +
       (st.heat < 1 ? '<br><small class="muted">最近剛討伐過，獎勵 ×' + st.heat.toFixed(1) + '（每過一個月回復一些）</small>' : '') + '</p>';
     if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能出兵</p></div>';
@@ -960,8 +960,38 @@
   // ======================= 戰力評估：電腦代打雙方模擬 16 場 =======================
   var oddsCache = {}, oddsJob = null, SIMS = 16;
   function armyKey() { return JSON.stringify([playerArmy(), C.MAX_UNITS, diffKey()]); }
+  // 戰場說明 + 縮圖 (fieldgen.js 產生的隨機戰場)
+  var FIELD_COL = { '.': '#7c8c44', 'W': '#d8c8a4', '#': '#8a8272', 'T': '#3e6a26', 'f': '#5a7434', 's': '#4a5634', '~': '#4282b0', '=': '#8ab8d0' };
+  var fieldImgs = {};
+  function fieldImg(f) {
+    var key = f.map.join('') + f.leftSide;
+    if (fieldImgs[key]) return fieldImgs[key];
+    var c = document.createElement('canvas'), Z = 5; c.width = f.map[0].length * Z; c.height = f.map.length * Z;
+    var g = c.getContext('2d');
+    f.map.forEach(function (row, y) { for (var x = 0; x < row.length; x++) { g.fillStyle = FIELD_COL[row[x]] || '#7c8c44'; g.fillRect(x * Z, y * Z, Z, Z); } });
+    f.gates.forEach(function (p) { g.fillStyle = '#7a4a26'; g.fillRect(p[0] * Z, p[1] * Z, Z, Z); });
+    f.towers.forEach(function (p) { g.fillStyle = '#6a3a2a'; g.fillRect(p[0] * Z, p[1] * Z, Z, Z); });
+    // 我軍 (藍) / 敵軍 (紅) 的布陣位置
+    [0, 1].forEach(function (side) {
+      var left = side === f.leftSide, x0 = left ? 1 : f.map[0].length - 7, y0 = 7 + f.shift[side];
+      g.fillStyle = side === 0 ? 'rgba(88,168,248,0.75)' : 'rgba(248,90,60,0.75)';
+      g.fillRect(x0 * Z, y0 * Z, 6 * Z, 8 * Z);
+    });
+    return (fieldImgs[key] = c.toDataURL());
+  }
+  function fieldLine(f, siege) {
+    if (!f) return siege ? '<br>🏯 箭塔 ×' + siege.towers : '';
+    var gates = f.gates.length, parts = [];
+    if (f.castle === 'pass') parts.push('關門 ' + gates + ' 道');
+    else if (f.castle) parts.push('城門 ' + gates + ' 道');
+    if (f.towers.length) parts.push('箭塔 ×' + f.towers.length);
+    return '<br>🗺 戰場：' + (f.from ? '從' + f.from + '（' + f.dir + '方）出兵' : '從' + f.dir + '方進攻') +
+      (parts.length ? '・' + parts.join('・') : '') +
+      '<span class="field-prev"><img src="' + fieldImg(f) + '" alt="戰場縮圖" title="藍 = 我軍、紅 = 敵軍；棕色是城門與箭塔">' +
+      '<small class="muted">' + (f.desc || []).concat(f.castle ? ['要先打破城門（或拆掉城牆上的箭塔）才進得了城'] : []).join('<br>') + '</small></span>';
+  }
   function oddsBox(st, id) {
-    var key = id + '|' + world().turn + '|' + armyKey(), hit = oddsCache[key];
+    var key = id + '|' + world().turn + '|' + world().at + '|' + armyKey(), hit = oddsCache[key];   // 戰場依出兵的城而不同
     setTimeout(function () { runOdds(st, key); }, 0);
     return '<div class="odds" id="odds">' + (hit != null ? oddsHtml(hit) : '⚖ 戰力評估：推演中…') + '</div>';
   }
@@ -978,7 +1008,7 @@
     (function chunk() {
       if (job.cancel) return;
       for (var k = 0; k < 4 && done < SIMS; k++, done++) {
-        var b = new S.Battle([mine, enemyArmy(st)], { levels: lv, control: [false, false], autoTactics: [true, false], eliteChance: D().elite, ilvl: ilvl, siege: st.siege });
+        var b = new S.Battle([mine, enemyArmy(st)], { levels: lv, control: [false, false], autoTactics: [true, false], eliteChance: D().elite, ilvl: ilvl, siege: st.siege, field: st.field });
         var guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
         if (b.winner === 0) wins++;
       }

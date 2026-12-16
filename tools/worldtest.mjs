@@ -5,7 +5,7 @@ const require = createRequire('C:/WulinBricks/package.json');
 const puppeteer = require('puppeteer-core');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shot = process.argv[2];
-const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new' });
+const browser = await puppeteer.launch({ protocolTimeout: 900000, executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new' });
 const page = await browser.newPage(); await page.setViewport({ width: 1400, height: 1000 });
 const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && !/404|hub\.js/.test(m.text()) && errs.push(m.text()));
 await page.setRequestInterception(true);

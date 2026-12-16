@@ -31,6 +31,8 @@
 
   // ---- 地面 + 城牆 (預先畫好)：一般戰鬥是磚地；探索模式的野外是草地 (theme 'grass')、洞穴是岩地 (theme 'cave') ----
   function buildField(map, theme) {
+    var gen = theme === 'field';                 // 天下模式的隨機戰場：岩石 / 河 / 森林用地貌畫法，城牆 'W' 用磚牆
+    if (gen) theme = null;
     var grass = !!theme;
     var cols = map[0].length, rows = map.length;
     var c = document.createElement('canvas');
@@ -85,9 +87,11 @@
       var FIELD = ['#7c8c44', '#788842', '#808f48', '#748440', '#7e8a46'];
       for (var fy = 0; fy < c.height; fy += 8) for (var fx = 0; fx < c.width; fx += 8) { g.fillStyle = FIELD[(rnd() * FIELD.length) | 0]; g.fillRect(fx, fy, 8, 8); }
       for (var gq = 0; gq < cols * rows * 1.6; gq++) { var rq = rnd(); g.fillStyle = rq < 0.7 ? '#5e7a2e' : rq < 0.82 ? '#94a254' : rq < 0.92 ? '#9a7a4a' : ['#f0d040', '#f4f0e0', '#e8808a'][(rnd() * 3) | 0]; g.fillRect((rnd() * c.width) | 0, (rnd() * c.height) | 0, 1, rq < 0.7 ? 2 : 1); }
+      if (gen) drawTerrain(g, map, cols, rows, rnd, null);
     }
 
-    function wall(x, y) { return x >= 0 && y >= 0 && x < cols && y < rows && map[y][x] === '#'; }
+    var WALL = gen ? 'W' : '#';
+    function wall(x, y) { return x >= 0 && y >= 0 && x < cols && y < rows && map[y][x] === WALL; }
     var T = S.TILE;
     for (var ty = 0; ty < rows; ty++) {
       for (var tx = 0; tx < cols; tx++) {
@@ -138,15 +142,21 @@
         } else if (ch === 'l') {
           g.fillStyle = '#c83810'; g.fillRect(px, py, T, T);
           speckle(px, py, ['#f88820', '#f8c040', '#801808'], 9, 3, 2);
+        } else if (ch === '=') {                // 淺灘：淺水加上踏石
+          g.fillStyle = '#7ab0cc'; g.fillRect(px, py, T, T);
+          speckle(px, py, ['#a8d0e4', '#94c2da'], 3, 4, 1);
+          g.fillStyle = '#b8a888'; g.fillRect(px + 2, py + 3, 4, 3); g.fillRect(px + 9, py + 9, 4, 3);
+          g.fillStyle = '#8a7a5e'; g.fillRect(px + 2, py + 5, 4, 1); g.fillRect(px + 9, py + 11, 4, 1);
         } else if (ch === '~') {
           g.fillStyle = cave ? '#1c3450' : '#4282b0'; g.fillRect(px, py, T, T);
           speckle(px, py, cave ? ['#2c4a6a'] : ['#6aa4cc', '#5c9cc6'], 3, 5, 1);
           // 岸邊
           g.fillStyle = cave ? '#2a2620' : '#d8c08a';
-          if (at(x, y - 1) !== '~' && at(x, y - 1) !== '#') g.fillRect(px, py, T, 2);
-          if (at(x, y + 1) !== '~' && at(x, y + 1) !== '#') g.fillRect(px, py + T - 2, T, 2);
-          if (at(x - 1, y) !== '~' && at(x - 1, y) !== '#') g.fillRect(px, py, 2, T);
-          if (at(x + 1, y) !== '~' && at(x + 1, y) !== '#') g.fillRect(px + T - 2, py, 2, T);
+          var wet = function (c2) { return c2 === '~' || c2 === '#' || c2 === '='; };
+          if (!wet(at(x, y - 1))) g.fillRect(px, py, T, 2);
+          if (!wet(at(x, y + 1))) g.fillRect(px, py + T - 2, T, 2);
+          if (!wet(at(x - 1, y))) g.fillRect(px, py, 2, T);
+          if (!wet(at(x + 1, y))) g.fillRect(px + T - 2, py, 2, T);
         }
       }
     }
@@ -205,7 +215,7 @@
       this.fieldCache = (this.fieldCache || []).filter(function (f) { return battle.areas && battle.areas.some(function (a) { return a.map === f.map; }); });
       var cached = this.fieldCache.filter(function (f) { return f.map === battle.map; })[0];
       if (!cached) {
-        var theme = battle.areas ? battle.areas[battle.area].theme : battle.explore ? 'grass' : null;
+        var theme = battle.areas ? battle.areas[battle.area].theme : battle.explore ? 'grass' : battle.field ? 'field' : null;
         cached = { map: battle.map, canvas: buildField(battle.map, theme) };
         if (battle.areas) this.fieldCache.push(cached);
       }
@@ -605,8 +615,29 @@
     g.fillStyle = BAR_COLORS[u.side]; g.fillRect(x + 2, y + 15, 12 * Math.max(0, u.hp / u.maxHp), 1.5);
   };
 
+  // 城門：厚木門板 + 鐵釘、門楣；被打得越慘裂痕越多
+  Renderer.prototype.drawGate = function (u) {
+    var g = this.ctx, T = S.TILE, x = Math.round(u.x * T), y = Math.round(u.y * T), white = u.flashT > 0 || u.dead;
+    g.fillStyle = white ? '#ffffff' : '#2e1e12'; g.fillRect(x, y, T, T);
+    g.fillStyle = white ? '#ffffff' : '#7a4a26'; g.fillRect(x + 1, y + 2, T - 2, T - 3);
+    if (!white) {
+      g.fillStyle = '#8e5a30'; for (var i = 0; i < 4; i++) g.fillRect(x + 1 + i * 4, y + 2, 3, T - 3);
+      g.fillStyle = '#4a2e18'; g.fillRect(x + 1, y + 6, T - 2, 2); g.fillRect(x + 1, y + 11, T - 2, 2);
+      g.fillStyle = '#d8c070'; for (i = 0; i < 4; i++) { g.fillRect(x + 2 + i * 4, y + 6, 1, 1); g.fillRect(x + 2 + i * 4, y + 11, 1, 1); }
+      g.fillStyle = '#b4a07e'; g.fillRect(x, y, T, 2);
+      var dmg = 1 - u.hp / u.maxHp;
+      g.fillStyle = '#1e120a';
+      if (dmg > 0.3) { g.fillRect(x + 5, y + 3, 1, 5); g.fillRect(x + 6, y + 7, 1, 3); }
+      if (dmg > 0.6) { g.fillRect(x + 10, y + 8, 1, 6); g.fillRect(x + 9, y + 4, 1, 4); g.fillRect(x + 3, y + 12, 3, 1); }
+    }
+    if (u.dead || !this.showBars) return;
+    g.fillStyle = '#202020'; g.fillRect(x + 2, y + 15, 12, 2.5);
+    g.fillStyle = BAR_COLORS[u.side]; g.fillRect(x + 2, y + 15, 12 * Math.max(0, u.hp / u.maxHp), 1.5);
+  };
+
   Renderer.prototype.drawUnit = function (u, time) {
     if (u.dead && Math.floor(u.deathT * 16) % 2) return;   // 陣亡閃爍
+    if (u.type === 'gate') { this.drawGate(u); return; }
     if (u.structure) { this.drawTower(u); return; }
     var g = this.ctx;
     var T = S.TILE;

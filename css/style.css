@@ -475,3 +475,8 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .card button.on { background: linear-gradient(#3f8a2e, #2c6e20); border-color: #2e1a0c; color: #f0ffe0; text-shadow: none; }
 .sp-note { margin: 2px 0 6px; font-size: 13px; color: #ffe08a; }
 .camp-tabs .badge { cursor: help; }
+
+/* 隨機戰場縮圖 */
+.field-prev { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 2px; }
+.field-prev img { width: 160px; height: 110px; image-rendering: pixelated; border: 2px solid #2e1a0c; border-radius: 3px; flex: none; }
+.field-prev small { line-height: 1.5; }

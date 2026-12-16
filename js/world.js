@@ -194,7 +194,7 @@
 
   // ---- 平衡參數 (tools/world-sim.js 用來調整)：敵軍等級 = 城的等級×tier + base + 領地×own + 月數×turn，名將據點再加 named ----
   // 守將能力 ×(stat0 + 城的等級×statTier + 領地×statOwn)，最多 1；早期的小城守將比較弱，越往後越接近原本的能力
-  var BAL = { tier: 1.6, base: -3.15, own: 0.3, turn: 0.03, named: 3, camp: -1.65, stat0: 0.75, statTier: 0.06, statOwn: 0.008, namedStat: 0.15 };
+  var BAL = { tier: 1.8, base: -1.8, own: 0.3, turn: 0.035, named: 3, camp: -1.65, stat0: 0.75, statTier: 0.06, statOwn: 0.008, namedStat: 0.15 };
   function enemyLv(tier, own, turn, named) { return Math.max(0, Math.round(tier * BAL.tier + BAL.base + own * BAL.own + turn * BAL.turn)) + (named ? BAL.named : 0); }
   function statMul(tier, own, named) { return Math.min(1, BAL.stat0 + tier * BAL.statTier + own * BAL.statOwn + (named ? BAL.namedStat : 0)); }
   function scaleGen(o, k) { return { name: o[0], hp: Math.round(o[1] * k), war: Math.round(o[2] * k), int: Math.round(o[3] * k), lead: Math.round(o[4] * k), beard: o[5] }; }

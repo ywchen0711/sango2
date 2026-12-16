@@ -565,7 +565,7 @@
       var f = w.owner[nearest[q]], col = cols[f], x = q % GW, y = Math.floor(q / GW);
       var edge = (x > 0 && nearest[q - 1] >= 0 && w.owner[nearest[q - 1]] !== f) || (y > 0 && nearest[q - GW] >= 0 && w.owner[nearest[q - GW]] !== f) ||
                  (x < GW - 1 && nearest[q + 1] >= 0 && w.owner[nearest[q + 1]] !== f) || (y < GH - 1 && nearest[q + GW] >= 0 && w.owner[nearest[q + GW]] !== f);
-      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 170 : f === 'player' ? 74 : 40;
+      var o = q * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = edge ? 220 : f === 'player' ? 92 : 66;
     }
     g.putImageData(img, 0, 0);
     tintCache = c; tintKey = key;
@@ -588,6 +588,27 @@
     r(col, -3, -w - 2, 6, 3); r('#2a2018', -4, -w - 3, 8, 1);   // 屋頂 (勢力色)
     if (kind === 'k') { r(col, -w + 1, -w - 1, 3, 2); r(col, w - 4, -w - 1, 3, 2); r('#f0d060', -1, -w - 6, 1, 4); r('#e03020', 0, -w - 6, 3, 2); }
     r('#3a2a20', -1, -1, 2, 2);
+  }
+
+  // 勢力的旗號字 (公孫瓚 / 公孫度、袁紹 / 袁術 這種同姓的用名字區分)
+  var FLAG_CH = { player: '義', dong: '董', yuan: '袁', cao: '曹', zan: '瓚', du: '度', kong: '孔', yellow: '黃', ma: '馬', lu: '魯',
+                  zhang: '璋', meng: '孟', shu: '術', tao: '陶', biao: '表', sun: '孫', yao: '繇', xie: '士' };
+  function flagCh(f) { return FLAG_CH[f] || (F[f] && F[f].name[0]) || '?'; }
+  function inkOn(hex) {   // 旗面亮就用深色字，暗就用淺色字
+    var r = parseInt(hex.substr(1, 2), 16), gg = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+    return r * 0.299 + gg * 0.587 + b * 0.114 > 150 ? '#2a1a10' : '#fff4dc';
+  }
+  // 城上的勢力大旗：旗桿 + 黑框旗面 + 勢力字，微微飄動
+  function banner(g, x, y, f, t, big) {
+    var col = F[f].color, bw = big ? 19 : 16, bh = big ? 17 : 15, wv = Math.sin(t / 260 + x) > 0.3 ? 1 : 0;
+    g.fillStyle = '#2a2018'; g.fillRect(x - 1, y - bh - 8, 2, bh + 12);
+    g.fillStyle = '#f0d060'; g.fillRect(x - 2, y - bh - 10, 4, 3);                 // 旗桿頂
+    g.fillStyle = '#1a120c'; g.fillRect(x + 1, y - bh - 8 + wv, bw + 2, bh + 2);   // 黑框
+    g.fillStyle = col; g.fillRect(x + 2, y - bh - 7 + wv, bw, bh);
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x + 2, y - bh - 7 + wv, bw, 2);
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x + 2, y - 9 + wv, bw, 2);
+    g.fillStyle = inkOn(col); g.font = 'bold ' + (big ? 14 : 12) + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif'; g.textAlign = 'center';
+    g.fillText(flagCh(f), x + 2 + bw / 2, y - 9 + wv - (bh - (big ? 14 : 12)) / 2);
   }
 
   // 主將的旗子
@@ -645,11 +666,11 @@
         var sc = key === 'capital' ? 1.25 : 1.5, iw = rc[2] * sc, ih = rc[3] * sc, ix0 = Math.round(x - iw / 2), iy0 = Math.round(y + 6 - ih);
         g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y + 5, iw / 2 + 2, 5, 0, 0, 6.283); g.fill();
         g.drawImage(ICONS, rc[0], rc[1], rc[2], rc[3], ix0, iy0, iw, ih);
-        // 勢力的旗子
-        var fx = ix0 + iw - 4, fy = iy0 - 6;
-        g.fillStyle = '#2a2018'; g.fillRect(fx, fy, 2, 14);
-        g.fillStyle = col; g.fillRect(fx + 2, fy, 11, 7); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(fx + 2, fy + 5, 11, 2);
       } else icon(g, x, y, n[6], col, n[4]);
+      banner(g, x + 9, y - 6, f, now, n[6] === 'k' || n[4] >= 4);   // 勢力大旗
+    });
+    NODES.forEach(function (n, i) {      // 城名最後畫，才不會被隔壁城的旗子蓋住
+      var x = px(n[2]), y = py(n[3]), f = w.owner[i];
       var label = n[1], fs = n[6] === 'k' || n[4] >= 4 ? 14 : 12;
       g.font = 'bold ' + fs + 'px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
       var tw = g.measureText(label).width + 8;
@@ -660,6 +681,22 @@
     var m = ui.march, ax = px(NODES[w.at][2]), ay = py(NODES[w.at][3]);
     if (m) { var k = Math.min(1, (now - m.t0) / m.dur); ax = px(NODES[m.a][2]) + (px(NODES[m.b][2]) - px(NODES[m.a][2])) * k; ay = py(NODES[m.a][3]) + (py(NODES[m.b][3]) - py(NODES[m.a][3])) * k; }
     flag(g, ax + 10, ay - 2, ui.name, now);
+    // 勢力一覽：旗號、名字、城數 (左下角)
+    var cnt = {};
+    w.owner.forEach(function (f) { cnt[f] = (cnt[f] || 0) + 1; });
+    var live = Object.keys(F).filter(function (f) { return cnt[f]; }).sort(function (a, b) { return a === 'player' ? -1 : b === 'player' ? 1 : cnt[b] - cnt[a]; });
+    var cols2 = live.length > 9 ? 2 : 1, rowsL = Math.ceil(live.length / cols2), lw = 104, lx = 8, ly = MH - 12 - rowsL * 19;
+    g.fillStyle = 'rgba(20,16,12,0.74)'; g.fillRect(lx, ly - 6, cols2 * lw + 8, rowsL * 19 + 10);
+    live.forEach(function (f, k) {
+      var cx = lx + 6 + Math.floor(k / rowsL) * lw, cy = ly + (k % rowsL) * 19, col = F[f].color;
+      g.fillStyle = '#1a120c'; g.fillRect(cx, cy, 18, 16);
+      g.fillStyle = col; g.fillRect(cx + 1, cy + 1, 16, 14);
+      g.fillStyle = inkOn(col); g.font = 'bold 12px "Microsoft JhengHei", "Noto Sans TC", sans-serif'; g.textAlign = 'center';
+      g.fillText(flagCh(f), cx + 9, cy + 13);
+      g.textAlign = 'left'; g.font = '12px "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+      g.fillStyle = f === 'player' ? '#ffe070' : '#f0e6d0';
+      g.fillText((f === 'player' ? (ui.name || '我軍') : F[f].name) + ' ' + cnt[f], cx + 23, cy + 13);
+    });
     // 標題列
     g.fillStyle = 'rgba(20,16,12,0.8)'; g.fillRect(8, 8, 220, 46);
     g.fillStyle = '#f0d890'; g.font = 'bold 16px "Microsoft JhengHei", sans-serif'; g.textAlign = 'left';

@@ -53,6 +53,7 @@
     normal: { name: S.t('普通'), mul: 1,    price: 1 },
     magic:  { name: S.t('魔法'), mul: 1.06, price: 2 },
     rare:   { name: S.t('稀有'), mul: 1.12, price: 4 },
+    famous: { name: S.t('名將'), mul: 1.16, price: 6 },     // 三國名將 (famous.js)：名字固定，前綴 / 後綴隨機
     unique: { name: S.t('傳說'), mul: 1.2,  price: 8 }
   };
 
@@ -119,14 +120,16 @@
       return { id: newId(), name: u.name, cls: u.cls, q: 'unique', uid: opts.unique, affixes: [], lv: opts.lv || 0, sp: opts.lv || 0,
                skills: u.skills.map(function (id) { return { id: id, lv: 1 }; }), equip: {}, active: false };
     }
-    var cls = opts.cls || pick(S.CLASS_KEYS);
-    var q = opts.q || 'normal';
-    var sol = { id: newId(), name: pick(SURNAMES) + pick(GIVEN) + (S.random() < 0.4 ? pick(GIVEN) : ''), cls: cls, q: q,
+    var fam = opts.famous || null;               // [名字, 職業]
+    var cls = fam ? fam[1] : opts.cls || pick(S.CLASS_KEYS);
+    var q = fam ? 'famous' : opts.q || 'normal';
+    var sol = { id: newId(), name: fam ? fam[0] : pick(SURNAMES) + pick(GIVEN) + (S.random() < 0.4 ? pick(GIVEN) : ''), cls: cls, q: q,
                 affixes: [], lv: opts.lv || 0, sp: opts.lv || 0, equip: {}, active: false,
                 skills: S.pickDistinct(S.CLASSES[cls].pool, 4, S.random).map(function (id) { return { id: id, lv: 1 }; }) };
     var nPre = 0, nSuf = 0, nInf = 0;
     if (q === 'magic') { var r = S.random(); nPre = r < 0.75 ? 1 : 0; nSuf = r >= 0.5 ? 1 : 0; nInf = S.random() < 0.15 ? 1 : 0; }
     if (q === 'rare') { nPre = rnd(1, 2); nSuf = rnd(1, 2); if (nPre + nSuf < 3) nPre++; nInf = S.random() < 0.5 ? 1 : 0; }
+    if (q === 'famous') { nPre = rnd(1, 2); nSuf = rnd(1, 2); nInf = S.random() < 0.6 ? 1 : 0; }   // 名將：前綴、後綴各 1-2 條，都是隨機
     [['prefix', nPre], ['infix', nInf], ['suffix', nSuf]].forEach(function (p) {
       var keys = Object.keys(S.SOLDIER_AFFIXES[p[0]]).filter(function (k) { return S.SOLDIER_AFFIXES[p[0]][k].tiers[0][1] <= ilvl; });
       S.pickDistinct(keys, Math.min(p[1], keys.length), S.random).forEach(function (k) {
@@ -141,13 +144,16 @@
   };
 
   // 徵兵處的候選人：品質依物品等級，等級跟著進度
-  S.rollRecruits = function (ilvl, n) {
+  // owned：已經在麾下的名字 (同一位名將不會重複出現)
+  S.rollRecruits = function (ilvl, n, owned) {
     var list = [];
     for (var i = 0; i < n; i++) {
       var r = S.random(), q = r < 0.5 ? 'normal' : r < 0.82 ? 'magic' : 'rare';
       var uniques = Object.keys(S.UNIQUE_SOLDIERS).filter(function (id) { return S.UNIQUE_SOLDIERS[id].ilvl <= ilvl; });
       var lv = Math.max(0, Math.floor((ilvl - 2) * 0.6) - rnd(0, 2));
+      var famous = (S.FAMOUS || []).filter(function (f) { return !(owned || {})[f[0]] && !list.some(function (x) { return x.name === f[0]; }); });
       if (uniques.length && S.random() < 0.015 + ilvl * 0.001) list.push(S.makeSoldier({ unique: pick(uniques), ilvl: ilvl, lv: lv }));
+      else if (famous.length && S.random() < 0.12) list.push(S.makeSoldier({ famous: pick(famous), ilvl: ilvl, lv: lv }));
       else list.push(S.makeSoldier({ q: q, ilvl: ilvl, lv: lv }));
     }
     return list;

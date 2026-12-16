@@ -57,6 +57,10 @@ await page.evaluate(() => document.querySelector('[data-act="attack"]').click())
 const inBattle = await page.evaluate(() => !document.querySelector('#field').hidden);
 ok(inBattle, 'the battle field opens');
 if (shot) await page.screenshot({ path: shot + '_battle.png' });
+// the big pause button on the field pauses and resumes
+const pz = await page.evaluate(async () => { const b = document.querySelector('#btn-pause'); const vis = !b.hidden; b.click(); await new Promise(r => setTimeout(r, 200)); const t0 = Sango.currentBattle.time; await new Promise(r => setTimeout(r, 400)); const t1 = Sango.currentBattle.time; const label = document.querySelector('#btn-start').textContent; b.click(); return { vis, frozen: t0 === t1, label }; });
+ok(pz.vis && pz.frozen && /繼續/.test(pz.label), 'the pause button freezes the battle: ' + JSON.stringify(pz));
+if (shot) await page.screenshot({ path: shot + '_pause.png' });
 await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
 const res = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
 ok(/攻下南皮/.test(res), 'a win captures 南皮: ' + res.slice(0, 160));
@@ -70,6 +74,21 @@ const pt2 = await page.evaluate(() => { const n = Sango.World.node(Sango.World.B
 await page.mouse.click(pt2[0], pt2[1]); await wait(200);
 await page.evaluate(() => document.querySelector('[data-act="march"]').click()); await wait(1200);
 w = await W(); ok(w.at === 2 && w.turn === 4, 'marching to 涿郡 moves the army and takes a month');
+// best gear: put a strong ring and a strong armor in the bag, press the button, they get equipped
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); p.items.push({ q: 'unique', id: 'xuanwu' }, { q: 'unique', id: 'yuanyang' }); localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
+await page.reload(); await wait(1200);
+await page.evaluate(() => document.querySelector('[data-tab="general"]').click()); await wait(300);
+await page.evaluate(() => document.querySelector('[data-bestgear]').click()); await wait(300);
+const bg = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { armor: p.equip.armor && p.equip.armor.id, rings: [p.equip.ring1, p.equip.ring2].map(r => r && r.id), msg: [...document.querySelectorAll('.msg')].map(e => e.textContent).join('|') }; });
+ok(bg.armor === 'xuanwu' && bg.rings.indexOf('yuanyang') >= 0, 'best gear equips 玄武甲 and 鴛鴦戒: ' + JSON.stringify(bg));
+// the detail window lists the general and every soldier with skills and gear
+await page.evaluate(() => document.querySelector('[data-detail]').click()); await wait(300);
+const dt = await page.evaluate(() => { const d = document.querySelector('#detail'); return d ? { cards: d.querySelectorAll('.dcard').length, text: d.textContent.slice(0, 160) } : null; });
+const nsol = await page.evaluate(() => JSON.parse(localStorage.getItem('sango2-guest-profile')).soldiers.length);
+ok(dt && dt.cards === nsol + 1 && /玄武甲/.test(await page.evaluate(() => document.querySelector('#detail').textContent)), 'the detail window shows the general and ' + nsol + ' soldiers: ' + (dt && dt.text));
+if (shot) await page.screenshot({ path: shot + '_detail.png' });
+await page.evaluate(() => document.querySelector('[data-closedetail]').click()); await wait(200);
+ok(!(await page.evaluate(() => document.querySelector('#detail'))), 'the detail window closes');
 // money sinks: enhance the weapon, reroll an affix, build walls in 涿郡
 await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); p.gold = 99999; p.equip.weapon = { q: 'rare', base: 'sword', ilvl: 5, affixes: [{ k: 'war', g: 'prefix', t: 0, v: 2 }], rname: '血月' }; localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
 await page.reload(); await wait(1200);

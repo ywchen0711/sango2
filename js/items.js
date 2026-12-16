@@ -222,6 +222,7 @@
   var PRICE = { hp: 25, war: 50, int: 40, lead: 40, command: 250, troops: 70, speed: 15,
                 burn: 12, stun: 30, slow: 10, leech: 35, crit: 30, pierce: 15, cdr: 20, mf: 8, gf: 4 };
   S.ITEM_SELL_RATE = 0.35;
+  S.statsValue = function (st) { var v = 0; STATS.forEach(function (k) { v += (st[k] || 0) * PRICE[k]; }); return v; };
   S.MAX_ILVL = 30;                // 地獄第 10 關 = 物品等級 30
   S.BAG_SIZE = 300;
 

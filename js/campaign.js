@@ -250,7 +250,7 @@
   function shopLevel() { return Math.min(S.MAX_ILVL, clr() + 1 + D().ilvl); }
   function restock() {
     profile.shop = S.rollShop(shopLevel(), SHOP_SIZE);
-    profile.recruits = S.rollRecruits(shopLevel(), RECRUITS);
+    profile.recruits = S.rollRecruits(shopLevel(), RECRUITS, ownedNames());
   }
 
   function itemName(item) {
@@ -315,9 +315,120 @@
     return '';
   }
 
+  // ======================= 一鍵最佳裝備 =======================
+  // 主將：從背包 + 身上挑出總價值最高的組合 (套裝加成也算進去)；士兵：剩下的武器 / 頭盔 / 鎧甲依出戰士兵的強弱分配
+  function gearScore(equip) {
+    var v = 0;
+    S.EQUIP_SLOT_KEYS.forEach(function (k) { if (equip[k]) v += S.statsValue(S.itemInfo(equip[k]).stats); });
+    S.setStatus(equip).forEach(function (s) { s.bonus.forEach(function (b) { if (b.active) v += S.statsValue(b.stats); }); });
+    return v;
+  }
+  function fits(item, key) { return S.equipKeysFor(S.itemInfo(item).slot).indexOf(key) >= 0; }
+  function bestGeneralGear() {
+    var pool = profile.items.slice(), equip = {};
+    S.EQUIP_SLOT_KEYS.forEach(function (k) { if (profile.equip[k]) pool.push(profile.equip[k]); });
+    S.EQUIP_SLOT_KEYS.forEach(function (k) {        // 先各欄位挑價值最高的
+      var best = null;
+      pool.forEach(function (it) { if (fits(it, k) && S.EQUIP_SLOT_KEYS.every(function (o) { return equip[o] !== it; }) && (!best || S.itemValue(it) > S.itemValue(best))) best = it; });
+      equip[k] = best;
+    });
+    for (var pass = 0; pass < 4; pass++) {          // 再逐欄試換，看套裝加成能不能讓總分更高
+      var better = false;
+      S.EQUIP_SLOT_KEYS.forEach(function (k) {
+        var base = gearScore(equip), keep = equip[k];
+        pool.forEach(function (it) {
+          if (!fits(it, k) || S.EQUIP_SLOT_KEYS.some(function (o) { return o !== k && equip[o] === it; })) return;
+          equip[k] = it;
+          var sc = gearScore(equip);
+          if (sc > base + 0.01) { base = sc; keep = it; better = true; }
+        });
+        equip[k] = keep;
+      });
+      if (!better) break;
+    }
+    var changed = S.EQUIP_SLOT_KEYS.filter(function (k) { return equip[k] !== profile.equip[k]; }).length;
+    var used = S.EQUIP_SLOT_KEYS.map(function (k) { return equip[k]; });
+    profile.items = pool.filter(function (it) { return used.indexOf(it) < 0; });
+    S.EQUIP_SLOT_KEYS.forEach(function (k) { profile.equip[k] = equip[k] || null; });
+    return changed;
+  }
+  function soldierScore(item, sol) {
+    var s = S.itemInfo(item).stats, magic = S.soldierStats(sol).int > S.soldierStats(sol).atk;
+    return (s.war || 0) * (magic ? 0.6 : 2) + (s.hp || 0) + (s.int || 0) * (magic ? 2 : 0.3) + (s.lead || 0) * 1.2 +
+      ((s.crit || 0) + (s.leech || 0) + (s.burn || 0) + (s.stun || 0) + (s.slow || 0) + (s.pierce || 0)) * 0.5 + (s.speed || 0) * 0.2;
+  }
+  function bestSoldierGear() {
+    var team = profile.soldiers.filter(function (s) { return s.active; }).sort(function (a, b) {
+      var qa = Object.keys(S.SOLDIER_QUALITIES).indexOf(a.q), qb = Object.keys(S.SOLDIER_QUALITIES).indexOf(b.q);
+      return qb - qa || b.lv - a.lv;
+    });
+    var pool = profile.items.filter(function (it) { return S.SOLDIER_EQUIP[S.itemInfo(it).slot]; }), before = [];
+    team.forEach(function (sol) { S.SOLDIER_EQUIP_KEYS.forEach(function (k) { before.push(sol.equip[k] || null); if (sol.equip[k]) pool.push(sol.equip[k]); sol.equip[k] = null; }); });
+    team.forEach(function (sol) {
+      S.SOLDIER_EQUIP_KEYS.forEach(function (k) {
+        var best = null, bs = 0;
+        pool.forEach(function (it) { if (S.itemInfo(it).slot === k) { var sc = soldierScore(it, sol); if (sc > bs) { bs = sc; best = it; } } });
+        if (best) { sol.equip[k] = best; pool.splice(pool.indexOf(best), 1); }
+      });
+    });
+    var after = [], changed = 0;
+    team.forEach(function (sol) { S.SOLDIER_EQUIP_KEYS.forEach(function (k) { after.push(sol.equip[k] || null); }); });
+    after.forEach(function (it, i) { if (it !== before[i]) changed++; });
+    var worn = after.filter(Boolean);
+    profile.items = profile.items.filter(function (it) { return worn.indexOf(it) < 0; }).concat(pool.filter(function (it) { return profile.items.indexOf(it) < 0; }));
+    return changed;
+  }
+
+  // ======================= 部隊詳情 (彈出視窗) =======================
+  var TYPE_NOTE = { spear: '近戰。克制騎兵，怕弓兵', archer: '遠程。克制槍兵，被騎兵貼身時很弱', cavalry: '移動快、衝鋒加成。克制弓兵，怕槍兵' };
+  var MUL_NAME = { hp: '兵力', atk: '攻擊', def: '防禦', int: '智力', spr: '精神', mp: 'MP' };
+  function classNote(sol) {
+    var c = S.CLASSES[sol.cls], muls = Object.keys(c.mul || {}).map(function (k) { return MUL_NAME[k] + '×' + c.mul[k]; });
+    return unitName(c.type) + '系：' + TYPE_NOTE[c.type] + (muls.length ? '；' + muls.join('、') : '') + (c.ranged ? '；遠程' : '');
+  }
+  function gearList(slots, equip, names) {
+    return slots.map(function (k) {
+      var it = equip[k];
+      return '<div class="dslot"><span class="slot-name">' + names[k] + '</span>' + (it ? itemLine(it, '') : '<span class="muted">（空）</span>') + '</div>';
+    }).join('');
+  }
+  function showDetail() {
+    var old = document.getElementById('detail'); if (old) old.remove();
+    var g = profile.general, army = playerArmy();
+    var team = profile.soldiers.slice().sort(function (a, b) { return (b.active ? 1 : 0) - (a.active ? 1 : 0); });
+    var h = '<div class="detail-box"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>📋 部隊詳情</h2>' +
+      '<section class="dcard general"><h3>👤 主將 ' + esc(g.name) + '</h3>' +
+      '<p>基本能力：' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + ' ' + g[k]; }).join('　') + '</p>' +
+      '<p>加上裝備：' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + ' <b>' + army[k] + '</b>'; }).join('　') +
+        (army.commandBonus ? '　開戰軍令 +' + army.commandBonus : '') + (army.troopBonus ? '　全軍士兵 +' + Math.round(army.troopBonus * 100) + '%' : '') +
+        (army.speedBonus ? '　移動 +' + Math.round(army.speedBonus * 100) + '%' : '') + '</p>' +
+      (S.PROC_KEYS.some(function (k) { return army.procs[k]; }) ? '<p class="aff-infix">特效：' + S.statLines(army.procs).join('、') + '</p>' : '') +
+      '<p class="muted small">體力 → 主將兵力；武力 → 攻擊；智力 → 魔法與 MP；統率 → 防禦、精神，以及全軍士兵的防禦</p>' +
+      '<h4>裝備</h4>' + gearList(S.EQUIP_SLOT_KEYS, profile.equip, S.EQUIP_SLOTS) +
+      S.setStatus(profile.equip).map(function (st) {
+        return '<p class="set-status q-set">套裝「' + st.name + '」' + st.count + '/' + st.total + '：' + st.bonus.map(function (b) {
+          return '<span class="' + (b.active ? 'on' : 'off') + '">' + b.n + ' 件 ' + S.statLines(b.stats).join('、') + '</span>'; }).join('　') + '</p>';
+      }).join('') + '</section>' +
+      team.map(function (sol) {
+        var st = S.soldierStats(sol);
+        return '<section class="dcard q-' + sol.q + '-border">' +
+          '<h3>' + soldierLabel(sol) + ' <small>' + S.SOLDIER_QUALITIES[sol.q].name + '・' + className(sol) + '・Lv' + sol.lv + (sol.active ? '・<b class="on">出戰中</b>' : '・休息中') + '</small></h3>' +
+          '<p class="muted small">' + classNote(sol) + '</p>' +
+          '<p>兵力 ' + st.hp + '　MP ' + st.mp + '　攻擊 ' + st.atk + '　防禦 ' + st.def + '　智力 ' + st.int + '　精神 ' + st.spr + (st.ranged ? '　射程 ' + st.range : '') + '</p>' +
+          (S.soldierAffixLines(sol).length ? '<div class="iaff">' + soldierAffixText(sol) + '</div>' : '') +
+          '<h4>技能</h4><ul class="dskills">' + sol.skills.map(function (k) {
+            return '<li><b>' + S.skillName(k.id) + '</b> Lv' + k.lv + '：' + (S.PASSIVES[k.id] ? '被動・' : '') + S.skillDesc(k.id, k.lv) + '</li>';
+          }).join('') + '</ul>' +
+          '<h4>裝備</h4>' + gearList(S.SOLDIER_EQUIP_KEYS, sol.equip, S.SOLDIER_EQUIP) + '</section>';
+      }).join('') + '</div>';
+    var el = document.createElement('div'); el.id = 'detail'; el.className = 'detail'; el.innerHTML = h;
+    el.addEventListener('click', function (e) { if (e.target === el) el.remove(); });
+    campEl.appendChild(el);
+  }
+
   function renderEquipBox() {
     var sets = S.setStatus(profile.equip);
-    return S.t('<div class="box wide"><h3>裝備 <small>') +
+    return S.t('<div class="box wide"><h3>裝備 ') + '<button data-bestgear="1" class="best-gear" title="從背包和身上挑出總價值最高的組合（套裝加成也算），剩下的武器、頭盔、鎧甲分給出戰的士兵">⚡ 最佳裝備</button>' + S.t(' <small>') +
         S.QUALITY_KEYS.map(function (q) { return '<span class="q-' + q + '">' + S.QUALITIES[q].name + '</span>'; }).join(' ') +
       '</small></h3>' +
       '<div class="equip-slots doll">' + S.EQUIP_SLOT_KEYS.map(function (slot) {   // 仿暗黑 2 的人形配置
@@ -412,7 +523,7 @@
   }
   function renderBarracks() {
     var picked = pickedId && findSoldier(pickedId);
-    return S.t('<div class="box wide"><h3>營舍 <small>出戰 ') + activeCount() + ' / ' + C.MAX_UNITS + S.t('・共 ') + profile.soldiers.length + ' / ' + BARRACKS + S.t(' 人</small></h3>') +
+    return S.t('<div class="box wide"><h3>營舍 ') + '<button data-bestgear="1" class="best-gear" title="主將和出戰的士兵各自換上最好的裝備">⚡ 最佳裝備</button>' + S.t(' <small>出戰 ') + activeCount() + ' / ' + C.MAX_UNITS + S.t('・共 ') + profile.soldiers.length + ' / ' + BARRACKS + S.t(' 人</small></h3>') +
       '<div class="cards">' + profile.soldiers.map(function (sol) {
         var st = S.soldierStats(sol);
         return '<div class="card' + (sol.active ? ' active' : '') + (picked === sol ? ' picked' : '') + ' q-' + sol.q + '-border" data-pick="' + sol.id + '">' +
@@ -460,6 +571,7 @@
       }).join('') : '') +
       '</div>';
   }
+  function ownedNames() { var o = {}; profile.soldiers.forEach(function (x) { o[x.name] = true; }); return o; }
   function rerollCost() { return 30 + shopLevel() * 15; }
   function renderRecruits() {
     var full = profile.soldiers.length >= BARRACKS;
@@ -502,7 +614,7 @@
       (campMsg ? '<p class="msg">' + esc(campMsg) + '</p>' : '') +
       '<nav class="camp-tabs">' + CAMP_TABS.map(function (t) {
         return '<button data-tab="' + t[0] + '"' + (t[0] === campTab ? ' class="on"' : '') + '>' + t[1] + tabBadge(t[0]) + '</button>';
-      }).join('') + '</nav>' +
+      }).join('') + '<button data-detail="1" class="detail-btn" title="主將、每位士兵與裝備的完整說明">📋 部隊詳情</button></nav>' +
       '<div class="camp-page">' + renderTab() + '</div>' +
       S.t('<div class="camp-foot"><button id="btn-reset" class="danger">重新建立武將</button></div>');
 
@@ -572,7 +684,7 @@
     } else if (d.reroll) {
       if (profile.gold < rerollCost()) return;
       profile.gold -= rerollCost();
-      profile.recruits = S.rollRecruits(shopLevel(), RECRUITS);
+      profile.recruits = S.rollRecruits(shopLevel(), RECRUITS, ownedNames());
       campMsg = S.t('酒館來了一批新面孔');
       sfx('coin');
       save();
@@ -691,6 +803,17 @@
       campMsg = S.t('卸下了') + S.itemInfo(ui).name;
       sfx('equip');
       save();
+    } else if (d.bestgear) {
+      var gc = bestGeneralGear(), sc2 = bestSoldierGear();
+      campMsg = gc || sc2 ? '⚡ 換上最佳裝備：主將換了 ' + gc + ' 件，士兵換了 ' + sc2 + ' 件' : '⚡ 目前已經是最佳裝備了';
+      sfx('equip');
+      save();
+    } else if (d.detail) {
+      showDetail();
+      return;
+    } else if (d.closedetail) {
+      var dl = document.getElementById('detail'); if (dl) dl.remove();
+      return;
     } else if (d.enh) {
       var eh = profile.equip[d.enh]; if (!eh) return;
       var ec = S.enhanceCost(eh); if (profile.gold < ec) return;
@@ -963,8 +1086,7 @@
     var war = o[2], intl = o[3], lead = o[4];
     var cls = intl >= 75 && intl > war ? 'strategist' : war >= 88 ? (lead >= 80 ? 'heavycav' : 'halberd') : lead >= 78 ? 'shield' : war >= 80 ? 'cavalry' : S.random() < 0.5 ? 'crossbow' : 'spear';
     if (!S.CLASSES[cls]) cls = 'spear';
-    var sol = S.makeSoldier({ cls: cls, q: 'rare', ilvl: stageIlvl(stageIdx) + 2, lv: Math.max(1, lv) });
-    sol.name = o[0]; sol.title = '降將';
+    var sol = S.makeSoldier({ famous: [o[0], cls], ilvl: stageIlvl(stageIdx) + 2, lv: Math.max(1, lv) });   // 投降的守將成為名將 (前綴、後綴隨機)
     var w = world(); w.joined = w.joined || {}; w.joined[o[0]] = true;   // 投降的名將不會再流落野外
     sol.active = activeCount() < C.MAX_UNITS;
     profile.soldiers.push(sol);

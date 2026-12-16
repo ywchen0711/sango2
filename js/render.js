@@ -624,7 +624,7 @@
     }
     if (u.invulnT > 0 && Math.floor(Date.now() / 40) % 2) g.globalAlpha = 0.5;   // 突進中無敵
     if (u.quality && u.quality !== 'normal' && !u.dead) {   // 我軍士兵的品質：腳下的色條
-      g.fillStyle = S.QUALITIES[u.quality].color;
+      g.fillStyle = (S.QUALITIES[u.quality] || { color: '#ff9040' }).color;   // 名將是橘色
       g.fillRect(x + 3, y + 14, 10, 1);
     }
     if (u.elite && !u.dead) {     // 精英：腳下閃動的紫色光環
@@ -656,7 +656,7 @@
     }
     this.drawStatus(u, x, y, time);
     if (u.elite) this.text(u.name, x + 8, y - 4, 4.5, '#e0a0ff', 'center', '#000');
-    if (u.wanderer) this.text(S.t('流浪武者 ') + S.soldierFullName(u.wanderer), x + 8, y - 4, 4.5, S.QUALITIES[u.wanderer.q].color, 'center', '#000');
+    if (u.wanderer) this.text(S.t('流浪武者 ') + S.soldierFullName(u.wanderer), x + 8, y - 4, 4.5, (S.QUALITIES[u.wanderer.q] || { color: '#ff9040' }).color, 'center', '#000');
     if (u.id === this.highlightId) {
       g.strokeStyle = '#f8f040';
       g.lineWidth = 1;
@@ -860,7 +860,7 @@
       var title = battle.winner < 0 ? S.t('平手') : battle.winner === 0 ? S.t('勝利！') : S.t('敗北…');
       this.banner(title, (battle.timedOut ? S.t('時間到 · ') : '') + S.t('戰果請看下方'));
     } else if (!running) {
-      this.banner(S.t('暫停'));
+      this.banner(S.t('⏸ 暫停中'), S.t('按空白鍵或 ▶ 繼續；暫停時仍可下令、選計策'));
     } else if (battle.time < 1.2) {
       this.banner(S.t('開戰！'));
     }

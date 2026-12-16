@@ -6,6 +6,7 @@
 
   var canvas = document.getElementById('screen');
   var btnStart = document.getElementById('btn-start');
+  var btnPause = document.getElementById('btn-pause');   // 戰場右上角的大暫停鈕
   var btnRetreat = document.getElementById('btn-retreat');
   var speedEl = document.getElementById('speed');
   var chkBars = document.getElementById('chk-bars');
@@ -61,7 +62,10 @@
 
   function updateUI() {
     btnStart.hidden = btnRetreat.hidden = !active;   // 速度與兵力條一直顯示，暫停 / 撤退只在戰鬥中
-    btnStart.textContent = running ? S.t('⏸ 暫停') : S.t('▶ 繼續');
+    btnStart.textContent = running ? S.t('⏸ 暫停（空白鍵）') : S.t('▶ 繼續（空白鍵）');
+    btnPause.hidden = !active || battle.state === 'over';
+    btnPause.textContent = running ? '⏸' : '▶';
+    btnPause.classList.toggle('paused', !running);
     btnStart.disabled = battle.state === 'over';
     btnRetreat.disabled = battle.state === 'over';
   }
@@ -438,6 +442,9 @@
   }
 
   btnStart.addEventListener('click', toggle);
+  btnPause.addEventListener('click', function () { toggle(); btnPause.blur(); });
+  // 切到別的分頁 / 視窗縮小：自動暫停
+  document.addEventListener('visibilitychange', function () { if (document.hidden && active && running && battle.state !== 'over') toggle(); });
   btnRetreat.addEventListener('click', function () {
     if (!active || battle.state === 'over') return;
     var wasRunning = running;

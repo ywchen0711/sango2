@@ -494,3 +494,5 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .intel-row.ready { background: rgba(255, 90, 60, 0.12); }
 .intel-row .on, .dcard .on { color: #90e070; }
 .dcard .bad { color: #ff8060; }
+.offs { margin: 4px 0 6px; } .offs summary { cursor: pointer; color: #e8c880; }
+.offs .off { padding: 3px 8px; margin: 3px 0; background: rgba(0,0,0,0.15); border-radius: 4px; }

@@ -279,7 +279,7 @@
     return {
       title: defend ? n[1] + '保衛戰' : n[1] + (n[6] === 'p' ? '攻關戰' : '攻城戰'),
       general: scaleGen(o, statMul(tier, own, named)),
-      units: units, named: named,
+      units: units, named: named, turn: w.turn, defend: !!defend,
       // 攻城：守方的箭塔 (城越大越多，關隘、首都再多一座)；保衛戰是我軍的城，箭塔數 = 1 + 城防等級
       siege: defend ? { side: 0, towers: 1 + ((w.forts || {})[i] || 0) }
                     : { side: 1, towers: Math.min(4, (tier <= 1 ? 1 : tier <= 3 ? 2 : 3) + (n[6] === 'c' ? 0 : 1)) },
@@ -297,6 +297,52 @@
       })()
     };
   }
+  // ---- 城裡的武將：每一隊兵都由一位武將率領，和我方士兵同一套 (職業、品質、詞綴、技能、等級、武器 / 頭盔 / 鎧甲) ----
+  // 以城、月份當亂數種子：同一個月看到的陣容固定；levels = S.stageLevels(st, 難度)，ilvl = 裝備的物品等級
+  var CLS_OF = { spear: ['spear', 'spear', 'shield', 'halberd'], archer: ['archer', 'archer', 'crossbow', 'strategist'],
+                 cavalry: ['cavalry', 'cavalry', 'heavycav', 'horsearcher'], rattan: ['shield'], sorcerer: ['strategist'], assassin: ['halberd'], elephant: ['heavycav'] };
+  function officers(st, levels, ilvl) {
+    if (st.node == null || !st.units) return null;
+    var tier = NODES[st.node][4], rng = seeded(st.node * 977 + (st.turn || 0) * 61 + (st.defend ? 5 : 0)), keep = S.random, list = [];
+    S.random = rng;
+    try {
+      st.units.forEach(function (kind, k) {
+        var base = S.baseType(kind), cls = CLS_OF[kind][(rng() * CLS_OF[kind].length) | 0];
+        var r = rng(), q = r < 0.04 + 0.05 * tier ? 'rare' : r < 0.3 + 0.08 * tier ? 'magic' : 'normal';
+        var lv = Math.max(0, (levels && (levels[kind] != null ? levels[kind] : levels[base])) || 0);
+        var sol = S.makeSoldier({ cls: cls, q: q, ilvl: ilvl, lv: lv });
+        if (st.named && k === 0) sol = S.makeSoldier({ famous: [sol.name, cls], ilvl: ilvl, lv: lv });   // 名將麾下有一位名將品質的勇將
+        sol.skills.forEach(function (sk, j) { sk.lv = Math.min(S.SKILL_MAX, 1 + Math.floor((lv + (3 - j)) / 4)); });
+        // 裝備：一定有武器，城越大越常有頭盔、鎧甲；品質隨城的等級
+        S.SOLDIER_EQUIP_KEYS.forEach(function (slot, j) {
+          if (j > 0 && rng() > 0.35 + 0.13 * tier) return;
+          var rq = rng(), iq = rq < 0.03 * tier ? 'rare' : rq < 0.2 + 0.08 * tier ? 'magic' : 'normal';
+          sol.equip[slot] = S.makeItem({ ilvl: ilvl, quality: iq, slot: slot });
+        });
+        sol.kind = kind;
+        list.push(sol);
+      });
+    } finally { S.random = keep; }
+    return list;
+  }
+  // 武將 → 戰鬥用的 preset；特殊兵種 (藤甲、術士、刺客、戰象) 保留兵種的能力比例與技能
+  function officerPreset(sol) {
+    var p = S.soldierStats(sol), kind = sol.kind, T = S.UNIT_TYPES;
+    if (kind && kind !== p.type && T[kind]) {
+      var bt = T[S.CLASSES[sol.cls].type];
+      ['hp', 'mp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { p[k] = Math.max(1, Math.round(p[k] * T[kind][k] / Math.max(1, bt[k]))); });
+      p.type = kind; p.ranged = !!T[kind].ranged; p.range = T[kind].range; p.moveMul = 1; p.attackMul = 1;
+      if (T[kind].skills) { p.physSkills = T[kind].skills.phys.slice(0, 2); p.magicSkills = T[kind].skills.magic.slice(0, 2); }
+      if (T[kind].procs) Object.keys(T[kind].procs).forEach(function (k) { p.procs[k] = (p.procs[k] || 0) + T[kind].procs[k]; });
+    }
+    return p;
+  }
+  // 戰鬥用的敵軍
+  function army(st, levels, ilvl) {
+    var offs = officers(st, levels, ilvl);
+    return Object.assign({}, st.general, { units: offs ? offs.map(officerPreset) : st.units.slice() });
+  }
+
   // 來犯 / 出兵的城：相鄰、屬於該勢力的城 (沒有就任一相鄰的城)
   function origin(w, i, f) {
     var adj = ADJ[i].filter(function (j) { return w.owner[j] === f; });
@@ -717,6 +763,7 @@
     BAL: BAL, FORT_HOLD: FORT_HOLD, FORT_UPKEEP: FORT_UPKEEP,
     SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
+    officers: officers, officerPreset: officerPreset, army: army,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
     monthText: monthText, draw: draw, at: at,
     node: function (i) { var n = NODES[i]; return { id: n[0], name: n[1], tier: n[4], kind: n[6], x: px(n[2]), y: py(n[3]) }; }

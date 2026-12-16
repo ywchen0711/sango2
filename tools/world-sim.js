@@ -78,7 +78,8 @@ function spend(p) {
 }
 
 function battle(p, st) {
-  const b = new S.Battle([S.playerArmy(p), Object.assign({}, st.general, { units: st.units.slice() })],
+  const foe = st.node != null && !process.env.PLAIN ? W.army(st, S.stageLevels(st, diff), ilvlOf(st)) : Object.assign({}, st.general, { units: st.units.slice() });
+  const b = new S.Battle([S.playerArmy(p), foe],
     { levels: [S.playerLevels(p), S.stageLevels(st, diff)], control: [false, false], autoTactics: [true, false], eliteChance: D.elite, ilvl: ilvlOf(st), siege: st.siege, field: st.field });
   let guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
   return b;

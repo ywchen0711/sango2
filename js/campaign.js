@@ -233,7 +233,8 @@
 
   function playerArmy() { return S.playerArmy(profile); }
   function playerLevels() { return S.playerLevels(profile); }
-  function enemyArmy(st) {
+  function enemyArmy(st) {   // 天下模式的城：每隊兵都是帶著裝備的武將
+    if (st.node != null && !st.outer) return W.army(st, S.stageLevels(st, diffKey()), stageIlvl(st.scale));
     return Object.assign({}, st.general, { units: st.units.slice() });
   }
   function levelText(st) {
@@ -460,6 +461,18 @@
         (r.ready ? ' <small class="on">可出兵</small>' : '') + (r.brk ? ' <small class="on">外圍已破</small>' : '') + '</p>';
     }).join('') + '<small class="muted">數字依序是' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k]; }).join('/') + '；點一下在地圖上選取</small></div>';
   }
+  // 守將麾下的武將：職業、等級、能力、技能、裝備
+  function officerList(st) {
+    var offs = W.officers(st, S.stageLevels(st, diffKey()), stageIlvl(st.scale));
+    if (!offs) return '';
+    return '<details class="offs"><summary>麾下武將 ' + offs.length + ' 位（點開看能力與裝備）</summary>' + offs.map(function (o) {
+      var p = W.officerPreset(o), kind = o.kind !== S.CLASSES[o.cls].type ? unitName(o.kind) : S.CLASSES[o.cls].name;
+      return '<div class="off"><b class="q-' + o.q + '">' + esc(S.soldierFullName(o)) + '</b> <small>' + S.SOLDIER_QUALITIES[o.q].name + '・' + kind + '・Lv' + o.lv + '</small>' +
+        '<br><small>兵力 ' + p.hp + '　攻擊 ' + p.atk + '　防禦 ' + p.def + '　智力 ' + p.int + '　精神 ' + p.spr + '・技能：' +
+          p.physSkills.concat(p.magicSkills).map(function (id) { return S.skillName(id) + (p.skillLv && p.skillLv[id] ? ' Lv' + p.skillLv[id] : ''); }).join('、') + '</small>' +
+        '<br><small>裝備：' + (S.SOLDIER_EQUIP_KEYS.filter(function (k) { return o.equip[k]; }).map(function (k) { return itemName(o.equip[k]); }).join('、') || '無') + '</small></div>';
+    }).join('') + '</details>';
+  }
   // 彈出視窗的完整版 (任何分頁都能打開)
   function showIntel() {
     var old = document.getElementById('detail'); if (old) old.remove();
@@ -477,6 +490,7 @@
             '　Lv' + st.lv.general + '　' + statText(g) + sigLine(g.name) + '</p>' +
           '<p>敵軍 ' + troopText(st.units) + '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) + '</p>' +
           '<p>① 外圍甕城守將 <b>' + r.outer.name + '</b>　' + statText(r.outer) + '</p>' +
+          officerList(st) +
           '<p class="muted small">獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗・掉落 iLv' + stageIlvl(st.scale) + '</p>' +
           '<button data-seecity="' + r.i + '">🗺 在地圖上查看</button></section>';
       }).join('') + '</div>';
@@ -981,7 +995,7 @@
           if (dr.unique) return '<span class="q-unique">' + S.UNIQUES[dr.unique].name + '</span>';
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
           return '<span class="q-' + dr.quality + '">' + S.QUALITIES[dr.quality].name + '裝備</span>';
-        }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>';
+        }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>' + officerList(st);
       if (adj) {
         // 攻城兩段：① 外圍甕城 (探索大地圖，打倒甕城守將) → ② 內城攻城戰 (破城門)
         h += '<div class="siege-steps"><span class="' + (brk ? 'done' : 'now') + '">① 外圍甕城' + (brk ? ' ✓ 已攻破（還剩 ' + (w.breach.until - w.turn) + ' 個月）' : '') + '</span>' +
@@ -1291,6 +1305,14 @@
     if (C.MAX_UNITS > capBefore) lines.push('🎖 領地擴大，可出戰部隊上限提升到 ' + C.MAX_UNITS + ' 隊！');
     var loot = exploring ? S.game.getLoot().slice() : win ? [S.rollLoot(stageIlvl(stageIdx), playerArmy().procs.mf)].concat(S.game.getLoot()) : [];
     if (win && !defend) (st.drops || []).forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });
+    // 繳獲：敵方武將身上的裝備，每件 12% 機率，一場最多 2 件
+    if (win && st.node != null && !st.outer) {
+      var taken = [];
+      (W.officers(st, S.stageLevels(st, diffKey()), stageIlvl(stageIdx)) || []).forEach(function (o) {
+        S.SOLDIER_EQUIP_KEYS.forEach(function (k) { if (o.equip[k] && taken.length < 2 && S.random() < 0.12) taken.push(o.equip[k]); });
+      });
+      if (taken.length) { loot = loot.concat(taken); lines.push('🎒 繳獲敵將的裝備 ' + taken.length + ' 件'); }
+    }
     // 名將的招牌裝備 (第一次打倒必掉，之後 40%)
     var sigs = win ? W.defeated(w, st.boss || st.general.name, hasSpec) : [];
     sigs.forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });

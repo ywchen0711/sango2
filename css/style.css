@@ -459,3 +459,10 @@ button.tiny { padding: 0 4px; font-size: 11px; min-height: 0; margin-left: 4px; 
 .q-famous, .sname.q-famous { color: #ff9a48; font-weight: bold; }
 .card.q-famous-border, .dcard.q-famous-border { border-color: #c8702a; }
 .dcard.q-rare-border { border-left-color: #c8b040; } .dcard.q-magic-border { border-left-color: #6a84d8; } .dcard.q-unique-border { border-left-color: #d8a860; }
+/* 營地的每個分頁：同樣寬、同樣的最低高度，切換分頁時視窗不跳動 */
+#camp { width: 100%; }
+.camp-page { min-height: 820px; }
+@media (max-width: 640px) { .camp-page { min-height: 0; } }
+html { overflow-y: scroll; }   /* 捲軸一直保留，內容長短不同時寬度也不變 */
+.camp-msg { min-height: 1.6em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camp-msg.empty { visibility: hidden; }

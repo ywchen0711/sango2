@@ -611,14 +611,14 @@
           '<span class="exp">⭐ ' + profile.exp + S.t(' 經驗</span>') +
           S.t('<span class="muted">戰績 ') + profile.stats.wins + S.t('勝 ') + profile.stats.losses + S.t('敗</span></div>') +
       '</div>' +
-      (campMsg ? '<p class="msg">' + esc(campMsg) + '</p>' : '') +
+      '<p class="msg camp-msg' + (campMsg ? '' : ' empty') + '" title="' + esc(campMsg) + '">' + (campMsg ? esc(campMsg) : '&nbsp;') + '</p>' +   // 固定保留一行，分頁列不會上下跳
       '<nav class="camp-tabs">' + CAMP_TABS.map(function (t) {
         return '<button data-tab="' + t[0] + '"' + (t[0] === campTab ? ' class="on"' : '') + '>' + t[1] + tabBadge(t[0]) + '</button>';
       }).join('') + '<button data-detail="1" class="detail-btn" title="主將、每位士兵與裝備的完整說明">📋 部隊詳情</button></nav>' +
       '<div class="camp-page">' + renderTab() + '</div>' +
       S.t('<div class="camp-foot"><button id="btn-reset" class="danger">重新建立武將</button></div>');
 
-    document.body.classList.toggle('wide', campTab === 'go');
+    document.body.classList.add('wide');   // 每個分頁都用同樣的寬度，切換時不會忽大忽小
     if (campTab === 'go') startMap();
   }
 

@@ -18,7 +18,9 @@
     this.ctx = canvas.getContext('2d');
     this.field = buildField(S.MAP, false);
     this.fieldMap = S.MAP;
-    this.cam = { x: 0, y: 0 };      // 鏡頭左上角 (邏輯像素)；探索模式跟著主將
+    this.cam = { x: 0, y: 0 };      // 鏡頭左上角 (邏輯像素)；跟著主將
+    this.zoom = 2;                  // 鏡頭倍率：2 = 拉近 (預設)、1 = 看全場；滾輪 / M 鍵切換
+    this.manual = null;             // 點小地圖後的自由鏡頭中心 (格子座標)；null = 跟著主將
     this.sprites = S.buildSprites();
     this.portraits = [];
     this.showBars = true;
@@ -231,18 +233,23 @@
       this.fieldMap = battle.map;
       this.mini = null;
     }
+    this.miniRect = null;
     this.updateCamera(battle);
+    var Z = this.viewZoom(battle), VW = S.FIELD_W / Z, VH = S.FIELD_H / Z, SZ = S.SCALE * Z;
     g.setTransform(S.SCALE, 0, 0, S.SCALE, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.drawImage(this.field, cam.x, cam.y, S.FIELD_W, S.FIELD_H, 0, 0, S.FIELD_W, S.FIELD_H);
+    g.fillStyle = '#1a140e'; g.fillRect(0, 0, S.FIELD_W, S.FIELD_H);
+    g.setTransform(SZ, 0, 0, SZ, 0, 0);
+    g.drawImage(this.field, cam.x, cam.y, VW, VH, 0, 0, VW, VH);
 
-    // 戰場上的東西以世界座標畫，鏡頭位移後裁切在戰場範圍內
+    // 戰場上的東西以世界座標畫，鏡頭位移 / 拉近後裁切在戰場範圍內
     g.save();
+    g.setTransform(S.SCALE, 0, 0, S.SCALE, 0, 0);
     g.beginPath(); g.rect(0, 0, S.FIELD_W, S.FIELD_H); g.clip();
-    g.setTransform(S.SCALE, 0, 0, S.SCALE, -cam.x * S.SCALE, -cam.y * S.SCALE);
+    g.setTransform(SZ, 0, 0, SZ, -cam.x * SZ, -cam.y * SZ);
     this.drawChests(battle);
     this.drawPendings(battle);
-    var x0 = cam.x / T - 1, y0 = cam.y / T - 1, x1 = (cam.x + S.FIELD_W) / T + 1, y1 = (cam.y + S.FIELD_H) / T + 1;
+    var x0 = cam.x / T - 1, y0 = cam.y / T - 1, x1 = (cam.x + VW) / T + 1, y1 = (cam.y + VH) / T + 1;
     function onScreen(x, y) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
     function shown(u) {           // 探索模式：看不到的敵人不畫
       return battle.here(u) && onScreen(u.posX(), u.posY()) && (u.side === 0 || battle.isVisible(Math.round(u.posX()), Math.round(u.posY())));
@@ -264,10 +271,12 @@
     this.drawFocus(battle);
     if (battle.explore) this.drawFog(battle, Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1));
     g.restore();
+    g.setTransform(S.SCALE, 0, 0, S.SCALE, 0, 0);   // 下面的天候、通知、小地圖、面板都是畫面座標，不跟著拉近
 
     this.drawWeather(battle);
     this.drawNotices(battle);
     if (battle.explore) this.drawMinimap(battle);
+    else if (Z > 1) this.drawFieldMinimap(battle);
     this.drawPanel(battle);
     this.drawOverlay(battle, running);
   };
@@ -309,17 +318,46 @@
     }
   };
 
-  // 鏡頭：探索模式以主將為中心 (邊界停住)；一般戰鬥固定在左上角
+  // 鏡頭倍率：一般戰鬥的戰場剛好一個畫面，拉近 2 倍；探索模式本來就很大，也拉近
+  Renderer.prototype.viewZoom = function (battle) { return this.zoom; };
+  // 鏡頭：以主將為中心 (邊界停住)，平順跟隨；點過小地圖就看那裡 (manual)
   Renderer.prototype.updateCamera = function (battle) {
-    var cam = this.cam, T = S.TILE;
-    if (!battle.explore) { cam.x = cam.y = 0; return; }
-    var u = battle.generals[0];
-    if (!u || u.dead) u = battle.alive(0)[0];
-    if (!u) return;
-    var maxX = battle.cols * T - S.FIELD_W, maxY = battle.rows * T - S.FIELD_H;
-    cam.x = Math.round(Math.max(0, Math.min(maxX, u.posX() * T + T / 2 - S.FIELD_W / 2)));
-    cam.y = Math.round(Math.max(0, Math.min(maxY, u.posY() * T + T / 2 - S.FIELD_H / 2)));
+    var cam = this.cam, T = S.TILE, Z = this.viewZoom(battle), VW = S.FIELD_W / Z, VH = S.FIELD_H / Z;
+    var maxX = Math.max(0, battle.cols * T - VW), maxY = Math.max(0, battle.rows * T - VH), cx, cy;
+    if (this.manual) { cx = this.manual.x * T; cy = this.manual.y * T; }
+    else {
+      var u = battle.generals[0];
+      if (!u || u.dead || !battle.here(u)) u = battle.alive(0).filter(function (o) { return !o.structure && battle.here(o); })[0];
+      if (!u) return;
+      cx = u.posX() * T + T / 2; cy = u.posY() * T + T / 2;
+    }
+    var tx = Math.max(0, Math.min(maxX, cx - VW / 2)), ty = Math.max(0, Math.min(maxY, cy - VH / 2));
+    var now = Date.now(), jump = this.camZ !== Z || this.camMap !== battle.map || !this.camT || now - this.camT > 500 || Math.abs(tx - cam.x) > VW;
+    var k = jump ? 1 : Math.min(1, (now - this.camT) / 1000 * 8);   // 平順移動；換地圖 / 換倍率 / 傳送時直接跳過去
+    cam.x = Math.round(cam.x + (tx - cam.x) * k); cam.y = Math.round(cam.y + (ty - cam.y) * k);
+    this.camT = now; this.camZ = Z; this.camMap = battle.map;
   };
+  // 一般戰鬥拉近時的小地圖 (右下角)：整個戰場、雙方部隊、目前看的範圍；點它可以看別的地方
+  Renderer.prototype.drawFieldMinimap = function (battle) {
+    var g = this.ctx, W = battle.cols, H = battle.rows, s = 2.2, mw = W * s, mh = H * s, mx = S.FIELD_W - mw - 4, my = S.FIELD_H - mh - 4;
+    this.miniRect = { x: mx, y: my, s: s, w: mw, h: mh };
+    g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(mx - 1, my - 1, mw + 2, mh + 2);
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var col = MINI_COLORS[battle.map[y][x]] || (battle.walls[this.idxOf(battle, x, y)] ? [150, 150, 150] : [124, 140, 68]);
+      g.fillStyle = 'rgba(' + col[0] + ',' + col[1] + ',' + col[2] + ',0.85)';
+      g.fillRect(mx + x * s, my + y * s, s, s);
+    }
+    battle.units.forEach(function (u) {
+      if (u.dead) return;
+      g.fillStyle = u.side === 0 ? (u.isGeneral ? '#ffffff' : '#58a8f8') : u.isGeneral ? '#ffd040' : '#ff4030';
+      var sz = u.isGeneral ? 3 : u.structure ? 2.5 : 2;
+      g.fillRect(mx + (u.posX() + 0.5) * s - sz / 2, my + (u.posY() + 0.5) * s - sz / 2, sz, sz);
+    });
+    var Z = this.viewZoom(battle);
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 0.6;
+    g.strokeRect(mx + this.cam.x / S.TILE * s, my + this.cam.y / S.TILE * s, S.FIELD_W / Z / S.TILE * s, S.FIELD_H / Z / S.TILE * s);
+  };
+  Renderer.prototype.idxOf = function (battle, x, y) { return y * battle.cols + x; };
 
   // 戰爭迷霧：沒去過的地方全黑，去過但現在看不到的地方變暗
   Renderer.prototype.drawFog = function (battle, x0, y0, x1, y1) {
@@ -379,7 +417,9 @@
     });
     g.strokeStyle = 'rgba(255,255,255,0.7)';
     g.lineWidth = 0.5;
-    g.strokeRect(mx + this.cam.x / S.TILE * s, my + this.cam.y / S.TILE * s, S.FIELD_W / S.TILE * s, S.FIELD_H / S.TILE * s);
+    var Z = this.viewZoom(battle);
+    this.miniRect = { x: mx, y: my, s: s, w: mw, h: mh };
+    g.strokeRect(mx + this.cam.x / S.TILE * s, my + this.cam.y / S.TILE * s, S.FIELD_W / Z / S.TILE * s, S.FIELD_H / Z / S.TILE * s);
   };
 
   // ---- 洞穴 / 迷宮的出入口：野外是黑色洞口，洞裡是往上的階梯；上方標名稱 ----
@@ -671,7 +711,7 @@
       g.fillStyle = (u.brute ? 'rgba(255,120,40,' : 'rgba(200,110,255,') + (0.35 + 0.2 * Math.sin(time * 5)) + ')';   // 強敵是橘色光環
       g.beginPath(); g.ellipse(x + 8, y + 14, u.brute ? 11 : 9, u.brute ? 4.5 : 3.5, 0, 0, Math.PI * 2); g.fill();
     }
-    if (u.sol && !u.isGeneral && !u.dead) {   // 武將：背上的指物旗 (我軍藍、敵軍紅)，在人物後面
+    if (u.sol && !u.isGeneral && !u.animal && !u.wanderer && !u.structure && !u.dead) {   // 武將 (野獸、流浪武者、建築都不插旗)：背上的指物旗 (我軍藍、敵軍紅)，在人物後面
       var bx = u.facing < 0 ? x + 12 : x + 3;
       g.fillStyle = '#2a1a10'; g.fillRect(bx, y - 6, 1, 13);
       g.fillStyle = u.side === 0 ? '#3a78e0' : '#d83828'; g.fillRect(u.facing < 0 ? bx + 1 : bx - 4, y - 6, 4, 5);
@@ -703,7 +743,7 @@
     this.drawStatus(u, x, y, time);
     if (u.brute) this.text(u.name, x + 8, y - 5, 5.5, '#ff9a48', 'center', '#000');
     else if (u.elite) this.text(u.name, x + 8, y - 4, 4.5, '#e0a0ff', 'center', '#000');
-    else if (u.sol && !u.isGeneral && !u.wanderer) this.text(u.name, x + 8, y - 4, 6.5, u.quality === 'normal' ? '#f0e8d8' : (S.QUALITIES[u.quality] || { color: '#ff9040' }).color, 'center', '#000');   // 武將的名字
+    else if (u.sol && !u.isGeneral && !u.wanderer) this.text(u.name, x + 8, y - 4, this.zoom > 1 ? 4.6 : 6.5, u.quality === 'normal' ? '#f0e8d8' : (S.QUALITIES[u.quality] || { color: '#ff9040' }).color, 'center', '#000');   // 武將的名字
     if (u.wanderer) this.text(S.t('流浪武者 ') + S.soldierFullName(u.wanderer), x + 8, y - 4, 4.5, (S.QUALITIES[u.wanderer.q] || { color: '#ff9040' }).color, 'center', '#000');
     if (u.id === this.highlightId) {
       g.strokeStyle = '#f8f040';

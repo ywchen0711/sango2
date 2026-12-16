@@ -51,6 +51,7 @@
   var hintT = 0, uiT = 0, logLen = -1;
 
   function newBattle() {
+    renderer.manual = null;
     battle = S.currentBattle = new S.Battle(armies, { control: [true, false], autoTactics: [chkAutoTac.checked, false],
                                                       levels: levels, explore: explore,
                                                       eliteChance: extra.eliteChance, ilvl: extra.ilvl, mf: extra.mf, siege: extra.siege, field: extra.field,
@@ -310,12 +311,40 @@
 
   // 滑鼠位置 → 戰場格子與該處的單位 (點擊時也重算，手機點擊沒有 mousemove)
   // 探索模式加上鏡頭位移換成地圖座標；指到下方面板不算
+  function screenPos(e) { return { x: e.offsetX / canvas.clientWidth * S.VIEW_W, y: e.offsetY / canvas.clientHeight * S.VIEW_H }; }
+  function inMini(p) { var r = renderer.miniRect; return !!r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
+  // 點 / 拖曳小地圖：鏡頭改看那裡 (自由鏡頭)；按 M 或在小地圖按右鍵回到跟著主將
+  function lookMini(p) {
+    var r = renderer.miniRect;
+    renderer.manual = { x: (p.x - r.x) / r.s, y: (p.y - r.y) / r.s };
+  }
+  function followGeneral() { if (renderer.manual) { renderer.manual = null; hint(S.t('鏡頭跟著主將')); } }
+  function setZoom(z) {
+    if (renderer.zoom === z) return;
+    renderer.zoom = z;
+    if (z === 1 && !explore) renderer.manual = null;
+    hint(z > 1 ? S.t('鏡頭拉近（滾輪或 M 鍵看全場）') : S.t('看全場（滾輪或 M 鍵拉近）'));
+    if (S.game.onSettings) S.game.onSettings();
+  }
+  var miniDrag = false;
+  canvas.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    var p = screenPos(e);
+    if (!inMini(p)) return;
+    e.preventDefault(); miniDrag = true; lookMini(p);
+    hint(S.t('自由鏡頭：按 M 或在小地圖按右鍵，回到跟著主將'));
+  });
+  window.addEventListener('mouseup', function () { miniDrag = false; });
+  canvas.addEventListener('wheel', function (e) {
+    if (!active || screenPos(e).y >= S.FIELD_H) return;
+    e.preventDefault();
+    setZoom(e.deltaY < 0 ? 2 : 1);
+  }, { passive: false });
   function locate(e) {
-    var sx = e.offsetX / canvas.clientWidth * S.VIEW_W;
-    var sy = e.offsetY / canvas.clientHeight * S.VIEW_H;
+    var p = screenPos(e), sx = p.x, sy = p.y, Z = renderer.viewZoom(battle);
     mouseTile = hoverUnit = null;
-    if (sy >= S.FIELD_H) return;
-    var lx = sx + renderer.cam.x, ly = sy + renderer.cam.y;
+    if (sy >= S.FIELD_H || inMini(p)) return;
+    var lx = sx / Z + renderer.cam.x, ly = sy / Z + renderer.cam.y;
     mouseWorld = { x: lx / S.TILE - 0.5, y: ly / S.TILE - 0.5 };
     var tx = Math.floor(lx / S.TILE), ty = Math.floor(ly / S.TILE);
     mouseTile = battle.inBounds(tx, ty) ? { x: tx, y: ty } : null;
@@ -328,6 +357,7 @@
 
   // 滑鼠指到戰場上的單位 → 表格對應列高亮；瞄準計策；指到寶箱 / 可操控的主將
   canvas.addEventListener('mousemove', function (e) {
+    if (miniDrag) { lookMini(screenPos(e)); return; }
     locate(e);
     updateAim();
     renderer.hoverChest = mouseTile && active && !aiming && !commanding ? battle.chestAt(mouseTile.x, mouseTile.y) : null;
@@ -346,6 +376,7 @@
 
   // 點擊：瞄準中 → 施放計策；操控主將中 → 移動 / 攻擊；點自己的主將 → 開始操控；點到寶箱 → 派最近的士兵去撿
   canvas.addEventListener('click', function (e) {
+    if (inMini(screenPos(e))) return;   // 小地圖由 mousedown 處理
     locate(e);
     if (!canCommand() || !mouseTile) return;
     if (aiming) {
@@ -380,6 +411,7 @@
     }
   });
   canvas.addEventListener('contextmenu', function (e) {
+    if (inMini(screenPos(e))) { e.preventDefault(); followGeneral(); return; }
     if (aiming) { e.preventDefault(); cancelAim(); hint(''); updateTactics(); }
     else if (commanding) { e.preventDefault(); setCommanding(false); hint(''); updateTactics(); }
     else if (canCommand()) {      // 右鍵敵人：全軍集火
@@ -401,7 +433,7 @@
     var list = battle.sfx;
     battle.sfx = [];
     if (!S.Sound) return;
-    var cx = (renderer.cam.x + S.FIELD_W / 2) / S.TILE, cy = (renderer.cam.y + S.FIELD_H / 2) / S.TILE;
+    var Zs = renderer.viewZoom(battle), cx = (renderer.cam.x + S.FIELD_W / Zs / 2) / S.TILE, cy = (renderer.cam.y + S.FIELD_H / Zs / 2) / S.TILE;
     list.forEach(function (ev) {
       var vol = 1;
       if (explore && ev.x != null) {
@@ -608,6 +640,7 @@
     else if (e.code === 'KeyR') { if (!e.repeat) doRoar(); }
     else if (stanceByCode[e.code]) setStanceKey(stanceByCode[e.code], true);
     else if (e.code === 'KeyQ') toggleGeneral();
+    else if (e.code === 'KeyM') { if (renderer.manual) followGeneral(); else setZoom(renderer.zoom > 1 ? 1 : 2); }
     else if (e.code === 'KeyI') { var ud = document.getElementById('udetail'); if (ud) ud.querySelector('#udetail-close').click(); else showUnits(); }
     else if (e.code === 'KeyE') { setCommanding(!commanding); updateTactics(); }
     else if (e.code === 'Escape') { cancelAim(); setCommanding(false); hint(''); updateTactics(); }
@@ -657,13 +690,14 @@
       updateTactics();
     },
     setCaption: function (c) { renderer.caption = c; },
-    getSettings: function () { return { speed: speed, bars: chkBars.checked, autoTactics: chkAutoTac.checked, holdArchers: chkHold.checked, sound: S.Sound.level, stance: stanceKey }; },
+    getSettings: function () { return { speed: speed, bars: chkBars.checked, autoTactics: chkAutoTac.checked, holdArchers: chkHold.checked, zoom: renderer.zoom, sound: S.Sound.level, stance: stanceKey }; },
     applySettings: function (set) {
       set = set || {};
       if (set.speed) setSpeed(Number(set.speed));
       if (set.bars != null) { chkBars.checked = !!set.bars; renderer.showBars = chkBars.checked; }
       if (set.stance && S.STANCES[set.stance]) setStanceKey(set.stance);
       if (set.sound != null) { S.Sound.setLevel(set.sound); btnSound.textContent = S.Sound.icon(); }
+      if (set.zoom === 1 || set.zoom === 2) renderer.zoom = set.zoom;
       if (set.holdArchers != null) { chkHold.checked = !!set.holdArchers; if (battle) battle.holdArchers[humanSide] = chkHold.checked; }
       if (set.autoTactics != null) { chkAutoTac.checked = !!set.autoTactics; if (battle) battle.autoTactics[0] = chkAutoTac.checked; }
     }

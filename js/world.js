@@ -192,6 +192,13 @@
     return list.map(function (d) { return d.set ? S.SET_ITEMS[d.set].name : S.UNIQUES[d.unique].name; }).join('、');
   }
 
+  // ---- 平衡參數 (tools/world-sim.js 用來調整)：敵軍等級 = 城的等級×tier + base + 領地×own + 月數×turn，名將據點再加 named ----
+  // 守將能力 ×(stat0 + 城的等級×statTier + 領地×statOwn)，最多 1；早期的小城守將比較弱，越往後越接近原本的能力
+  var BAL = { tier: 1.6, base: -2.8, own: 0.3, turn: 0.03, named: 3, camp: -1.5, stat0: 0.75, statTier: 0.06, statOwn: 0.008, namedStat: 0.15 };
+  function enemyLv(tier, own, turn, named) { return Math.max(0, Math.round(tier * BAL.tier + BAL.base + own * BAL.own + turn * BAL.turn)) + (named ? BAL.named : 0); }
+  function statMul(tier, own, named) { return Math.min(1, BAL.stat0 + tier * BAL.statTier + own * BAL.statOwn + (named ? BAL.namedStat : 0)); }
+  function scaleGen(o, k) { return { name: o[0], hp: Math.round(o[1] * k), war: Math.round(o[2] * k), int: Math.round(o[3] * k), lead: Math.round(o[4] * k), beard: o[5] }; }
+
   var FORT_HOLD = [0, 0.4, 0.65, 0.85], FORT_UPKEEP = 6;   // 城防 0-3 級：自己守住的機率；每級每月維持費
 
   // ======================= 天下的狀態 =======================
@@ -209,23 +216,24 @@
   }
   function fix(w) { if (!w.camps) w.camps = CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; }); return w; }
   function campOpen(w, k) { return w.camps[k].until <= w.turn; }
-  function campNear(w, k) { return CAMPS[k][5].indexOf(w.at) >= 0; }
+  // 駐紮的城就在旁邊，或只隔一條路，都可以出兵討伐
+  function campNear(w, k) { var l = CAMPS[k][5]; return l.indexOf(w.at) >= 0 || ADJ[w.at].some(function (j) { return w.owner[j] === 'player' && l.indexOf(j) >= 0; }); }
   function campTier(k) { var t = 0; CAMPS[k][5].forEach(function (i) { t += NODES[i][4]; }); return Math.max(1, Math.round(t / CAMPS[k][5].length)); }
   // 討伐點的敵軍：等級比附近的城低一點，獎勵是城的六成，最近剛打過的話再打折
   function campStage(w, k) {
     fix(w);
     var c = CAMPS[k], kind = CAMP_KINDS[c[4]], tier = campTier(k), own = owned(w), rng = seeded(k * 7919 + w.turn * 131 + 5);
     var boss = w.camps[k].boss && officer(w.camps[k].boss);
-    var lv = Math.max(0, Math.round(tier * 1.3 - 2.1 + own * 0.2 + w.turn * 0.02)) + (boss ? 2 : 0);
+    var lv = Math.max(0, enemyLv(tier, own, w.turn, false) + Math.round(BAL.camp)) + (boss ? 2 : 0);
     var count = Math.min(9, 3 + tier + Math.floor(own / 7) + (boss ? 1 : 0)), units = [];
     for (var i = 0; i < count; i++) units.push(kind.units[i < kind.units.length ? i : (rng() * kind.units.length) | 0]);
-    var base = 46 + tier * 7 + own * 0.6, st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
+    var base = (46 + tier * 7 + own * 0.6) * statMul(tier, own, false), st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
     var heat = Math.max(0.4, 1 - 0.2 * w.camps[k].heat) * (boss ? 1.5 : 1);
     var bossName = kind.boss + ' ' + BOSS_SUR[(rng() * BOSS_SUR.length) | 0] + BOSS_GIV[(rng() * BOSS_GIV.length) | 0];
     return {
       title: c[1] + '討伐戰',
       boss: boss ? boss.o[0] : null,
-      general: boss ? { name: boss.o[0], hp: boss.o[1], war: boss.o[2], int: boss.o[3], lead: boss.o[4], beard: boss.o[5] }
+      general: boss ? scaleGen(boss.o, statMul(tier + 1, own, true))
                     : { name: bossName, hp: st(4), war: st(6), int: st(-14), lead: st(-4), beard: ['#201810', '#403020', null, '#302010'][(rng() * 4) | 0] },
       units: units, lv: { general: lv, spear: lv, archer: lv, cavalry: lv },
       gold: Math.round((40 + 25 * tier + 4 * own) * heat), exp: Math.round((70 + 40 * tier + 7 * own) * heat), heat: heat,
@@ -233,7 +241,7 @@
     };
   }
   function campCleared(w, k) {
-    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 3; c.boss = null;
+    var c = w.camps[k]; c.heat++; c.wins++; c.until = w.turn + 2; c.boss = null;
     say(w, '討伐了' + CAMPS[k][1] + '！', 'good');
   }
   function owned(w) { return w.owner.filter(function (o) { return o === 'player'; }).length; }
@@ -260,18 +268,18 @@
     f = f || w.owner[i];
     var n = NODES[i], tier = n[4], own = owned(w), fac = F[f];
     var o = defender(w, i, f);
-    var lv = Math.max(0, Math.round(tier * 1.3 - 1.6 + own * 0.2 + w.turn * 0.02));
+    var isRuler = o[0] === fac.officers[0][0], named = !!(isRuler || n[7] || SIG[o[0]]);
+    var lv = enemyLv(tier, own, w.turn, false);
     var count = Math.min(9, 3 + tier + Math.floor(own / 7));
     var rng = seeded(i * 7919 + w.turn * 131 + (defend ? 17 : 0)), units = [];
     var kinds = (fac.kinds || ['spear']).concat(['spear', 'archer', 'cavalry']);
     for (var k = 0; k < count; k++) units.push(k < 2 ? 'spear' : kinds[(rng() * kinds.length) | 0]);
     if (own >= 6 && tier >= 3 && units.indexOf('assassin') < 0 && rng() < 0.5) units[units.length - 1] = 'assassin';
-    var isRuler = o[0] === fac.officers[0][0];
     return {
       title: defend ? n[1] + '保衛戰' : n[1] + (n[6] === 'p' ? '攻關戰' : '攻城戰'),
-      general: { name: o[0], hp: o[1], war: o[2], int: o[3], lead: o[4], beard: o[5] },
-      units: units,
-      lv: { general: lv + (isRuler || n[7] ? 1 : 0), spear: lv, archer: lv, cavalry: lv },
+      general: scaleGen(o, statMul(tier, own, named)),
+      units: units, named: named,
+      lv: { general: lv + (named ? BAL.named : 0), spear: lv + (named ? Math.max(0, BAL.named - 1) : 0), archer: lv + (named ? Math.max(0, BAL.named - 1) : 0), cavalry: lv + (named ? Math.max(0, BAL.named - 1) : 0) },
       gold: Math.round((60 + 35 * tier + 5 * own) * (defend ? 0.8 : 1)),
       exp: Math.round((80 + 45 * tier + 8 * own) * (defend ? 0.8 : 1)),
       drops: !defend && !w.taken[i] ? (n[8] || (n[6] === 'k' ? [{ quality: 'magic' }] : null)) : null,
@@ -606,7 +614,7 @@
   S.FACTIONS = F;
   S.World = {
     W: MW, H: MH, NODES: NODES, ADJ: ADJ, BYID: BYID, FACTIONS: F, CAMPS: CAMPS, CAMP_KINDS: CAMP_KINDS, CAMP0: CAMP0,
-    FORT_HOLD: FORT_HOLD, FORT_UPKEEP: FORT_UPKEEP,
+    BAL: BAL, FORT_HOLD: FORT_HOLD, FORT_UPKEEP: FORT_UPKEEP,
     SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,

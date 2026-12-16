@@ -184,6 +184,7 @@
     else { this.deploy(0); this.deploy(1); }
     if (opts.siege && !this.explore) this.placeTowers(opts.siege);   // 攻城戰：守方的箭塔
     if (opts.eliteChance && !this.explore) this.rollElites(opts.eliteChance);   // 一般出征：敵兵依機率成為精英
+    if (!this.explore && !this.control[1] && opts.aiStance !== false) this.aiStance(1);   // 電腦方擺陣
     // 玩家操控的主將一開場就出陣 (沒有被操控時自己找最近的敵人)；電腦方的主將照舊先在後方觀望
     for (var s = 0; s < 2; s++) if (this.control[s] && this.generals[s]) this.generals[s].engaged = true;
     this.order = this.units.map(function (u, i) { return i; });
@@ -885,7 +886,7 @@
     if (nx !== u.x) u.facing = sign(nx - u.x);
     u.x = nx; u.y = ny;
     u.moveT = 0;
-    u.moveDur = u.moveTime * (diag ? 1.3 : 1) * (u.findBuff('slow') ? 1.5 : 1) * (this.terrainAt(nx, ny).move || 1);   // 緩速、地貌 (森林 / 沼澤 / 冰原)
+    u.moveDur = u.moveTime * (diag ? 1.3 : 1) * this.paceMul(u, 'move') * (this.terrainAt(nx, ny).move || 1);   // 緩速、急行軍、陣型、地貌 (森林 / 沼澤 / 冰原)
     u.charged = u.type === 'cavalry';
     u.thinkCd = 0;
   };
@@ -895,8 +896,16 @@
   var MAGIC_SKILL_COLOR = '#80e0ff';
   var MAGIC_COLOR = '#c080ff';
 
+  // 移動 / 攻擊間隔的倍率：緩速 ×1.5、急行軍 ×0.75、陣型
+  Battle.prototype.paceMul = function (u, kind) {
+    var m = u.findBuff('slow') ? 1.5 : 1, h = u.findBuff('haste'), f = this.formation(u);
+    if (h) m *= h.mul;
+    if (f && f[kind]) m *= f[kind];
+    return m;
+  };
+
   Battle.prototype.attack = function (u, e) {
-    u.atkCd = u.attackTime * (0.9 + this.rng() * 0.2) * (u.findBuff('slow') ? 1.5 : 1);   // 緩速
+    u.atkCd = u.attackTime * (0.9 + this.rng() * 0.2) * this.paceMul(u, 'speed');   // 緩速、急行軍、陣型
 
     // 隨機決定物理或魔法，再判定是否發動特技
     var magic = this.rng() < u.int / (u.atk + u.int);
@@ -1014,6 +1023,23 @@
       if (hit.skill) this.addBurst(t, sk.color || '#ffffff', sk.fx);
       else if (hit.magic) this.addBurst(t, MAGIC_COLOR);
     }
+    if (sk.bounce) {                                            // 連鎖雷：跳到附近的敵人
+      var self = this, from = e, hitSet = [e];
+      for (var b = 0; b < sk.bounce; b++) {
+        var next = null, nd = 3;
+        this.alive(e.side).forEach(function (o) {
+          if (hitSet.indexOf(o) >= 0 || o.structure) return;
+          var d = cheb(o.x, o.y, from.x, from.y);
+          if (d < nd) { nd = d; next = o; }
+        });
+        if (!next) break;
+        hitSet.push(next);
+        this.effects.push({ fx: 'trail', x: from.x, y: from.y, x2: next.x, y2: next.y, color: sk.color, t: 0, dur: 0.3 });
+        this.applyDamage(next, Math.max(1, Math.round(this.calcDamage(u, next, true, power * 0.7, 0) * this.aoeMul(next))), '#e0b0ff');
+        if (!next.dead) self.addBurst(next, sk.color, 'bolt');
+        from = next;
+      }
+    }
     if (sk.drain && drained && !u.dead) {                       // 吸魂：傷害的一部分回復自己
       var back = Math.round(drained * sk.drain);
       u.hp = Math.min(u.maxHp, u.hp + back);
@@ -1038,6 +1064,21 @@
       this.sound('heal', best);
       this.addText(best, '+' + amt, '#60ff90', 0.9);
       this.addBurst(best, sk.color);
+    } else if (sk.cleanse) {                                     // 淨化：解除負面狀態並回復一點兵力
+      var bad = { burn: 1, bleed: 1, slow: 1, stun: 1 };
+      var list = allies.filter(function (a) {
+        return cheb(a.x, a.y, u.x, u.y) <= sk.radius &&
+          (a.hp < a.maxHp * 0.85 || a.buffs.some(function (bf) { return bad[bf.kind] || (bf.kind === 'stat' && bf.mul < 1); }));
+      });
+      if (list.length < 2) return false;
+      list.forEach(function (a) {
+        a.buffs = a.buffs.filter(function (bf) { return !bad[bf.kind] && !(bf.kind === 'stat' && bf.mul < 1); });
+        var amt = Math.round(a.maxHp * sk.cleanse);
+        a.hp = Math.min(a.maxHp, a.hp + amt);
+        self.addText(a, '+' + amt, '#60ff90', 0.9);
+        self.addBurst(a, sk.color);
+      });
+      this.sound('heal', u);
     } else if (sk.buff) {
       var targets = allies.filter(function (a) {
         return cheb(a.x, a.y, u.x, u.y) <= sk.radius && !a.findBuff('stat', sk.buff.stat);
@@ -1070,10 +1111,13 @@
         if (u.side === 0 && this.rng() < 0.35) this.addText(e, S.t('背擊!'), '#ffb040', 0.7, -0.9);
       }
     }
-    // 陣型：散開的士兵攻擊 -10%、方陣的士兵防禦 +20%
-    if (this.stance) {
-      if (!u.isGeneral && this.stance[u.side] === 'spread') mul *= S.STANCES.spread.atk;
-      if (!e.isGeneral && this.stance[e.side] === 'tight') guard *= S.STANCES.tight.def;
+    // 陣型 (skills.js 的 S.STANCES)：攻擊方的攻擊、防守方的防禦 / 精神
+    var fa = this.formation(u), fd = this.formation(e);
+    if (fa && !magic) mul *= (fa.atk || 1) * (u.ranged ? fa.rangedAtk || 1 : 1);
+    if (fd) {
+      if (magic) guard *= fd.spr || 1;
+      else guard *= (fd.def || 1) * (!e.ranged ? fd.meleeDef || 1 : 1);
+      if (fd.genGuard) guard *= fd.genGuard;
     }
     var dmg = base * strength * matchup * (14 / (guard + 4)) * morale * mul * (0.85 + this.rng() * 0.3);
     if (!isFinite(dmg)) dmg = 1;

@@ -15,6 +15,12 @@
   var btnDash = document.getElementById('btn-dash');
   var btnWhirl = document.getElementById('btn-whirl');
   var btnRoar = document.getElementById('btn-roar');
+  // 陣型按鈕依 S.STANCES 產生 (快捷鍵 = 定義裡的 key)
+  var stanceBox = document.getElementById('stances'), stanceByCode = {};
+  stanceBox.innerHTML = S.STANCE_KEYS.map(function (k) {
+    stanceByCode['Key' + S.STANCES[k].key] = k;
+    return '<button data-stance="' + k + '" class="tac">' + S.STANCES[k].name + '<kbd>' + S.STANCES[k].key + '</kbd></button>';
+  }).join('');
   var stanceBtns = document.querySelectorAll('[data-stance]');
   var stanceKey = 'free';         // 我軍陣型 (下一場戰鬥沿用)
   var mouseWorld = null;          // 滑鼠所在的地圖座標 (格)，突進方向用
@@ -191,7 +197,7 @@
     if (!aiming || !mouseTile) { renderer.aim = null; return; }
     var tc = S.TACTICS[aiming];
     renderer.aim = {
-      x: mouseTile.x, y: mouseTile.y, radius: tc.radius, color: tc.color,
+      x: mouseTile.x, y: mouseTile.y, radius: tc.radius, rx: tc.rx, ry: tc.ry, color: tc.color,
       targets: battle.tacticTargets(humanSide, aiming, mouseTile.x, mouseTile.y)
     };
   }
@@ -222,7 +228,7 @@
       var why = canCommand() ? battle.tacticBlocked(side, id) : '—';
       var btn = tacButtons[id];
       btn.innerHTML = tc.name + (cd > 0 ? '<small>' + Math.ceil(cd) + 's</small>' : '<small>' + tc.cost + S.t('令</small>')) +
-        '<kbd>' + tc.key + '</kbd>';
+        '<kbd>' + tc.key.toUpperCase() + '</kbd>';
       btn.disabled = !!why && aiming !== id;
       btn.classList.toggle('aiming', aiming === id);
     });
@@ -543,15 +549,13 @@
     else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { if (!e.repeat) doDash(); }
     else if (e.code === 'KeyF') { if (!e.repeat) doWhirl(); }
     else if (e.code === 'KeyR') { if (!e.repeat) doRoar(); }
-    else if (e.code === 'KeyZ') setStanceKey('tight', true);
-    else if (e.code === 'KeyX') setStanceKey('spread', true);
-    else if (e.code === 'KeyC') setStanceKey('free', true);
+    else if (stanceByCode[e.code]) setStanceKey(stanceByCode[e.code], true);
     else if (e.code === 'KeyQ') toggleGeneral();
     else if (e.code === 'KeyE') { setCommanding(!commanding); updateTactics(); }
     else if (e.code === 'Escape') { cancelAim(); setCommanding(false); hint(''); updateTactics(); }
     else {
       S.TACTIC_IDS.forEach(function (id) {
-        if (e.key === S.TACTICS[id].key) onTactic(id);
+        if (e.key.toLowerCase() === S.TACTICS[id].key) onTactic(id);
       });
     }
   });

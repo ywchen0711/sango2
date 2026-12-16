@@ -258,16 +258,17 @@
   Renderer.prototype.drawPendings = function (battle) {
     var g = this.ctx, T = S.TILE;
     (battle.pendings || []).forEach(function (p) {
-      var k = Math.min(1, p.t / p.dur), x = (p.x - p.r) * T, y = (p.y - p.r) * T, w = (2 * p.r + 1) * T;
+      var rx = p.rx != null ? p.rx : p.r, ry = p.ry != null ? p.ry : p.r;
+      var k = Math.min(1, p.t / p.dur), x = (p.x - rx) * T, y = (p.y - ry) * T, w = (2 * rx + 1) * T, h = (2 * ry + 1) * T;
       var blink = 0.5 + 0.5 * Math.sin(Date.now() / 60);
       g.fillStyle = 'rgba(255,40,20,' + (0.12 + 0.35 * k) + ')';
-      g.fillRect(x, y, w, w);
+      g.fillRect(x, y, w, h);
       g.fillStyle = 'rgba(255,60,30,' + (0.25 + 0.2 * blink) + ')';
-      var inner = w * k;                          // 由中心向外擴張的實心方塊 = 倒數
-      g.fillRect(x + (w - inner) / 2, y + (w - inner) / 2, inner, inner);
+      var iw = w * k, ih = h * k;                 // 由中心向外擴張的實心方塊 = 倒數
+      g.fillRect(x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
       g.strokeStyle = 'rgba(255,' + Math.round(80 + 120 * blink) + ',60,0.95)';
       g.lineWidth = 1;
-      g.strokeRect(x + 0.5, y + 0.5, w - 1, w - 1);
+      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     });
   };
 
@@ -523,14 +524,14 @@
     var a = this.aim;
     if (!a) return;
     var g = this.ctx, T = S.TILE;
-    var r = a.radius;
+    var rx = a.rx != null ? a.rx : a.radius, ry = a.ry != null ? a.ry : a.radius;
     g.fillStyle = a.color;
     g.globalAlpha = 0.25;
-    g.fillRect((a.x - r) * T, (a.y - r) * T, (2 * r + 1) * T, (2 * r + 1) * T);
+    g.fillRect((a.x - rx) * T, (a.y - ry) * T, (2 * rx + 1) * T, (2 * ry + 1) * T);
     g.globalAlpha = 1;
     g.strokeStyle = a.color;
     g.lineWidth = 1;
-    g.strokeRect((a.x - r) * T + 0.5, (a.y - r) * T + 0.5, (2 * r + 1) * T - 1, (2 * r + 1) * T - 1);
+    g.strokeRect((a.x - rx) * T + 0.5, (a.y - ry) * T + 0.5, (2 * rx + 1) * T - 1, (2 * ry + 1) * T - 1);
     (a.targets || []).forEach(function (u) {
       g.strokeStyle = '#ffffff';
       g.strokeRect(u.posX() * T + 0.5, u.posY() * T + 0.5, T - 1, T + 1);

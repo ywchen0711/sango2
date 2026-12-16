@@ -124,7 +124,8 @@
     var tc = S.TACTICS[id];
     var enemies = this.alive(1 - side);
     if (tc.radius > 0) {
-      return enemies.filter(function (e) { return cheb(e.x, e.y, tx, ty) <= tc.radius; });
+      var rx = tc.rx != null ? tc.rx : tc.radius, ry = tc.ry != null ? tc.ry : tc.radius;   // 火牛計是長方形
+      return enemies.filter(function (e) { return Math.abs(e.x - tx) <= rx && Math.abs(e.y - ty) <= ry; });
     }
     var best = null, bestD = 2;
     enemies.forEach(function (e) {
@@ -158,6 +159,15 @@
         self.addBurst(a, tc.color);
         self.addText(a, '+' + amt, tc.color, 0.9);
       });
+    } else if (tc.haste) {                        // 急行軍：全軍移動與攻擊加快
+      this.alive(side).forEach(function (a) {
+        self.addBuff(a, { kind: 'haste', mul: tc.haste.mul, t: tc.haste.dur });
+        self.addBurst(a, tc.color);
+      });
+    } else if (tc.weather) {                      // 借東風：天候變成大風一段時間
+      this.weather = tc.weather;
+      this.weatherT = Math.max(this.weatherT, tc.weatherDur);
+      this.notify(S.t('天候變化：') + S.WEATHER[tc.weather].name + S.t('（') + S.WEATHER[tc.weather].desc + S.t('）'), '#c0e0ff');
     } else if (tc.buff) {
       var b = tc.buff;
       var mul = b.mul + army[b.from] / b.scale;
@@ -186,8 +196,9 @@
     var power = tc.power * (tc.element === 'fire' ? this.fireMul() : 1);
     var ti = S.TACTIC_INT.base + army.int * S.TACTIC_INT.ratio;
     var caster = { side: side, isGeneral: true, stat: function () { return ti; } };
-    for (var dx = -tc.radius; dx <= tc.radius; dx++) {
-      for (var dy = -tc.radius; dy <= tc.radius; dy++) {
+    var rx = tc.rx != null ? tc.rx : tc.radius, ry = tc.ry != null ? tc.ry : tc.radius;
+    for (var dx = -rx; dx <= rx; dx++) {
+      for (var dy = -ry; dy <= ry; dy++) {
         if (this.inBounds(tx + dx, ty + dy)) this.effects.push({ fx: 'burst', x: tx + dx, y: ty + dy, color: tc.color, t: 0, dur: 0.6 });
       }
     }
@@ -199,11 +210,17 @@
       self.applyDamage(t, Math.max(1, Math.round(dmg)), '#e0b0ff');
       if (t.dead) return;
       if (tc.burn) self.applyBurn(caster, t, tc.burn);
-      if (tc.slow) {                              // 水計：緩速並澆熄燃燒
+      if (tc.slow) {                              // 水計：緩速並澆熄燃燒 (連環計只緩速)
         self.addBuff(t, { kind: 'slow', t: tc.slow });
-        t.buffs = t.buffs.filter(function (bf) { return bf.kind !== 'burn'; });
+        if (!tc.keepBurn) t.buffs = t.buffs.filter(function (bf) { return bf.kind !== 'burn'; });
         self.addText(t, S.t('緩速'), '#a0e8ff', 0.9, -0.4);
       }
+      if (tc.debuff) {                            // 連環計：防禦與精神下降
+        self.addBuff(t, { kind: 'stat', stat: 'def', mul: tc.debuff.mul, t: tc.debuff.dur });
+        self.addBuff(t, { kind: 'stat', stat: 'spr', mul: tc.debuff.mul, t: tc.debuff.dur });
+        self.addText(t, S.t('連環'), tc.color, 0.9, -0.9);
+      }
+      if (tc.knock) self.knockback(t, side === 0 ? 1 : -1, 0);   // 火牛：往敵陣方向撞退
       if (tc.stun) {
         self.addBuff(t, { kind: 'stun', t: tc.stun });
         self.addText(t, S.t('混亂'), '#e070ff', 0.9, -0.4);
@@ -356,6 +373,20 @@
     var hpRatio = allies.reduce(function (s, a) { return s + a.hp / a.maxHp; }, 0) / allies.length;
     if (hpRatio < 0.5 && allies.length >= 3 && ready('cure') && this.useTactic(side, 'cure')) return;
     if (fighting >= 3 && hpRatio < 0.65 && ready('guard') && this.useTactic(side, 'guard')) return;
+    // 借東風：手上有火計、天候不是大風時先借風
+    if (this.weather !== 'wind' && pts >= S.TACTICS.eastWind.cost + S.TACTICS.fire.cost && ready('eastWind') &&
+        !this.tacticCd[side].fire && this.useTactic(side, 'eastWind')) return;
+    // 落雷之外的範圍計策：落石 (3 隊以上)、火牛計 (橫排 3 隊以上)、連環計 (擠成一團)
+    function bestSpot(id, need) {
+      var bs = null, bn = 0;
+      enemies.forEach(function (c) { var n = self.tacticTargets(side, id, c.x, c.y).length; if (n > bn) { bn = n; bs = c; } });
+      return bs && bn >= need ? bs : null;
+    }
+    var spot;
+    if (ready('rock') && (spot = bestSpot('rock', 3)) && this.useTactic(side, 'rock', spot.x, spot.y)) return;
+    if (this.weather !== 'rain' && ready('ox') && (spot = bestSpot('ox', 3)) && this.useTactic(side, 'ox', spot.x, spot.y)) return;
+    if (ready('chain') && (spot = bestSpot('chain', 4)) && this.useTactic(side, 'chain', spot.x, spot.y)) return;
+    if (fighting >= 3 && ready('haste') && this.useTactic(side, 'haste')) return;
     // 水計：敵軍擠成一大團時
     if (pts >= S.TACTICS.flood.cost + 1 && ready('flood')) {
       var fb = null, fn = 0;
@@ -494,7 +525,8 @@
 
   B.rangeOf = function (u) {
     if (!u.ranged) return u.range;
-    return Math.max(2, u.range - (S.WEATHER[this.weather].rangeMinus || 0));
+    var f = u.ranged && this.formation(u);   // 鶴翼陣：射程 +1
+    return Math.max(2, u.range + (f && f.range || 0) - (S.WEATHER[this.weather].rangeMinus || 0));
   };
 
   // ======================= 伏兵 =======================

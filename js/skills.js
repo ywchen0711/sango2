@@ -25,9 +25,16 @@
   S.STANCES = {
     free:   { name: S.t('自由'), key: 'C', desc: S.t('士兵自行迎擊附近的敵人') },
     tight:  { name: S.t('方陣'), key: 'Z', desc: S.t('士兵緊跟主將、防禦 +20%，只迎擊靠近主將的敵人'), def: 1.2, engage: 4 },
-    spread: { name: S.t('散開'), key: 'X', desc: S.t('受到的範圍傷害減半，但攻擊 -10%'), aoe: 0.5, atk: 0.9 }
+    spread: { name: S.t('散開'), key: 'X', desc: S.t('受到的範圍傷害減半，但攻擊 -10%'), aoe: 0.5, atk: 0.9 },
+    // 以下各項只影響士兵 (主將不受影響，除非註明)：atk 攻擊、def 防禦、spr 精神 (擋魔法)、meleeDef 近戰兵的防禦、
+    // rangedAtk 遠程兵的攻擊、range 射程、move 移動時間、speed 攻擊間隔、aoe 受到的範圍傷害、genGuard 主將的防禦與精神
+    wedge:  { name: S.t('鋒矢'), key: 'V', desc: S.t('全力突擊：士兵攻擊 +20%、移動加快 15%，但防禦 -12%'), atk: 1.2, move: 0.85, def: 0.88 },
+    crane:  { name: S.t('鶴翼'), key: 'B', desc: S.t('兩翼包圍：遠程兵射程 +1、攻擊 +10%，但近戰兵防禦 -10%'), range: 1, rangedAtk: 1.1, meleeDef: 0.9 },
+    snake:  { name: S.t('長蛇'), key: 'G', desc: S.t('連綿不絕：士兵攻擊速度 +15%，但受到的範圍傷害 +25%'), speed: 0.87, aoe: 1.25 },
+    fish:   { name: S.t('魚鱗'), key: 'H', desc: S.t('層層護衛：主將防禦與精神 +20%，但士兵攻擊 -8%'), genGuard: 1.2, atk: 0.92 },
+    bagua:  { name: S.t('八卦'), key: 'N', desc: S.t('奇門遁甲：全軍 (含主將) 精神 +50%，受到的計策與法術傷害約 -30%，但移動變慢 10%'), spr: 1.5, sprAll: true, move: 1.1 }
   };
-  S.STANCE_KEYS = ['free', 'tight', 'spread'];
+  S.STANCE_KEYS = ['free', 'tight', 'spread', 'wedge', 'crane', 'snake', 'fish', 'bagua'];
 
   B.initSkills = function () {
     this.pendings = [];           // 預警中的攻擊 { kind, side, x, y, r, t, dur, ... }
@@ -208,16 +215,35 @@
     return null;
   };
 
-  // 範圍傷害倍率 (散開陣型的士兵減半)
+  // 範圍傷害倍率 (散開陣型的士兵減半、長蛇陣 +25%)
   B.aoeMul = function (t) {
-    return !t.isGeneral && this.stance && this.stance[t.side] === 'spread' ? S.STANCES.spread.aoe : 1;
+    var f = this.formation(t);
+    return f && f.aoe || 1;
+  };
+  // 陣型對這個單位的效果 (主將只吃 sprAll / genGuard，回傳整個陣型定義讓呼叫端自己判斷)
+  B.formation = function (u) {
+    if (!this.stance || !u || u.side == null || u.structure) return null;
+    var f = S.STANCES[this.stance[u.side]];
+    if (!f) return null;
+    if (u.isGeneral) return f.sprAll || f.genGuard ? { spr: f.sprAll ? f.spr : 1, genGuard: f.genGuard } : null;
+    return f;
+  };
+  // 電腦方開戰時依兵種組成挑一個陣型 (用戰鬥的亂數，推演勝率才會和實戰一致)
+  B.aiStance = function (side) {
+    var units = this.alive(side).filter(function (u) { return !u.isGeneral && !u.structure; });
+    if (units.length < 3) return;
+    var ranged = units.filter(function (u) { return u.ranged; }).length / units.length;
+    var opts = ranged >= 0.5 ? ['crane', 'crane', 'fish', 'tight'] : ['free', 'tight', 'wedge', 'snake', 'fish', 'bagua', 'spread'];
+    var k = opts[Math.floor(this.rng() * opts.length)];
+    this.stance[side] = k;
+    if (k !== 'free') this.notify(this.armies[side].name + S.t(' 擺出「') + S.STANCES[k].name + S.t('陣」'), '#ffb080');
   };
 
   // ======================= 預警攻擊 =======================
   // 敵方的目標型計策：先放預警範圍，S.TELEGRAPH 秒後才結算
   B.telegraphTactic = function (side, id, tx, ty) {
     var tc = S.TACTICS[id];
-    this.pendings.push({ kind: 'tactic', side: side, id: id, x: tx, y: ty, r: tc.radius, t: 0, dur: S.TELEGRAPH, color: tc.color });
+    this.pendings.push({ kind: 'tactic', side: side, id: id, x: tx, y: ty, r: tc.radius, rx: tc.rx, ry: tc.ry, t: 0, dur: S.TELEGRAPH, color: tc.color });
   };
 
   // 敵將重擊：附近有我軍就蓄力，地上出現紅框，蓄力結束時結算 (被混亂就中斷)

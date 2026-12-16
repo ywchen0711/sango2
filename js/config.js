@@ -168,10 +168,22 @@ window.Sango = window.Sango || {};
     guardian:    { name: S.t('護盾'),   kind: 'magic', mp: 15, support: true, radius: 2, color: '#60a0ff',
                    buff: { stat: 'def', mul: 1.3, dur: 6, label: S.t('防↑') }, desc: S.t('周圍 2 格友軍防禦 +30% 6 秒') },
     focus:       { name: S.t('凝神'),   kind: 'magic', mp: 15, support: true, radius: 2, color: '#c0a0ff',
-                   buff: { stat: 'int', mul: 1.3, dur: 6, label: S.t('智↑') }, desc: S.t('周圍 2 格友軍智力 +30% 6 秒') }
+                   buff: { stat: 'int', mul: 1.3, dur: 6, label: S.t('智↑') }, desc: S.t('周圍 2 格友軍智力 +30% 6 秒') },
+    // ---- 更多法術 ----  bounce: 閃電跳到附近幾個敵人  cleanse: 解除周圍友軍的燃燒 / 流血 / 緩速 / 混亂
+    chainBolt:   { name: S.t('連鎖雷'), kind: 'magic', mp: 20, power: 1.1, bounce: 2, color: '#a0d0ff', fx: 'bolt',
+                   desc: S.t('1.1 倍魔法傷害，閃電再跳到附近 2 個敵人 (0.7 倍)') },
+    quake:       { name: S.t('地裂'),   kind: 'magic', mp: 18, power: 0.9, area: 1, slow: 2.5, color: '#c8a070',
+                   desc: S.t('範圍魔法傷害並緩速 2.5 秒') },
+    blizzard:    { name: S.t('暴風雪'), kind: 'magic', mp: 26, power: 0.7, area: 2, slow: 3, color: '#d0f4ff',
+                   desc: S.t('5×5 大範圍魔法傷害並緩速 3 秒') },
+    curse:       { name: S.t('詛咒'),   kind: 'magic', mp: 14, power: 0.7, color: '#a060c0',
+                   debuff: { stat: 'atk', mul: 0.7, dur: 6, label: S.t('攻↓') }, desc: S.t('魔法傷害，目標攻擊 -30% 6 秒') },
+    cleanse:     { name: S.t('淨化'),   kind: 'magic', mp: 14, support: true, radius: 2, cleanse: 0.12, color: '#f0fff0',
+                   desc: S.t('解除周圍 2 格友軍的燃燒、流血、緩速、混亂，並回復 12% 兵力') }
   };
   S.PHYSICAL_SKILLS = ['charge', 'double', 'pierce', 'sweep', 'triple', 'shieldBash', 'arrowRain', 'execute', 'knockStrike'];
-  S.MAGIC_SKILLS = ['fire', 'thunder', 'confuse', 'heal', 'rally', 'ice', 'poison', 'drain', 'meteor', 'guardian', 'focus'];
+  S.MAGIC_SKILLS = ['fire', 'thunder', 'confuse', 'heal', 'rally', 'ice', 'poison', 'drain', 'meteor', 'guardian', 'focus',
+                    'chainBolt', 'quake', 'blizzard', 'curse', 'cleanse'];
 
   // ---- 主將計策 (玩家可決定施放時機；電腦方由 AI 判斷) ----
   // 軍令：隨時間累積、擊破敵隊額外獲得；主將陣亡後無法再下令
@@ -198,9 +210,20 @@ window.Sango = window.Sango || {};
     flood:   { name: S.t('水計'), key: '5', cost: 5, cd: 18, target: true, radius: 2, power: 1.0, slow: 6, color: '#40a0ff',
                desc: S.t('指定位置 5×5 範圍魔法傷害並緩速 6 秒，順便澆熄燃燒（依主將智力）') },
     cure:    { name: S.t('回春'), key: '6', cost: 6, cd: 30, color: '#60ff90', healAll: { base: 0.08, from: 'int', scale: 1500 },
-               desc: S.t('全軍回復兵力並解除燃燒（依主將智力）') }
+               desc: S.t('全軍回復兵力並解除燃燒（依主將智力）') },
+    // ---- 更多計策 ----  rx / ry：長方形範圍 (橫 / 縱各幾格)；debuff：範圍內敵人的能力倍率；knock：往敵陣方向擊退
+    rock:    { name: S.t('落石'), key: '7', cost: 5, cd: 16, target: true, radius: 1, power: 1.0, stun: 1.0, color: '#c8a070',
+               desc: S.t('指定位置 3×3 落石，魔法傷害並混亂 1 秒（不受天候影響）') },
+    chain:   { name: S.t('連環計'), key: '8', cost: 5, cd: 20, target: true, radius: 2, power: 0.4, slow: 3, keepBurn: true, color: '#d0a0ff',
+               debuff: { mul: 0.75, dur: 8 }, desc: S.t('指定位置 5×5 的敵人被鎖在一起：防禦、精神 -25% 8 秒並緩速 3 秒') },
+    ox:      { name: S.t('火牛計'), key: '9', cost: 6, cd: 22, target: true, radius: 1, rx: 3, ry: 1, power: 1.4, element: 'fire',
+               burn: { ratio: 0.4, dur: 3 }, knock: true, color: '#ff5030', desc: S.t('一群火牛衝過 7×3 的範圍：火屬性魔法傷害、燃燒並擊退') },
+    haste:   { name: S.t('急行軍'), key: '0', cost: 4, cd: 22, color: '#80ffe0', haste: { dur: 8, mul: 0.75 },
+               desc: S.t('全軍移動與攻擊加快 25%，持續 8 秒') },
+    eastWind:{ name: S.t('借東風'), key: 't', cost: 3, cd: 40, color: '#c0f0ff', weather: 'wind', weatherDur: 25,
+               desc: S.t('天候變成大風 25 秒（火攻傷害 +50%、燃燒延長）') }
   };
-  S.TACTIC_IDS = ['fire', 'thunder', 'rally', 'guard', 'flood', 'cure'];
+  S.TACTIC_IDS = ['fire', 'thunder', 'rally', 'guard', 'flood', 'cure', 'rock', 'chain', 'ox', 'haste', 'eastWind'];
   // 計策的魔法傷害以「計策智力 = base + 武將智力 × ratio」計算 (比主將本身的智力起伏小，避免智將一面倒)
   S.TACTIC_INT = { base: 9, ratio: 1 / 20 };
 

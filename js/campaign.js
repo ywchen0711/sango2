@@ -427,6 +427,64 @@
     campEl.appendChild(el);
   }
 
+  // ---- 鄰近敵城的武將情報：和我軍任一座城相鄰的敵城 (同一個月內快取，不用每次重算戰場) ----
+  var intelCache = { key: '', list: [] };
+  function neighborIntel() {
+    var w = world(), key = w.turn + '|' + w.at + '|' + w.owner.join(',') + '|' + JSON.stringify(w.breach || 0);
+    if (intelCache.key === key) return intelCache.list;
+    var seen = {}, list = [];
+    w.owner.forEach(function (o, j) {
+      if (o !== 'player') return;
+      W.ADJ[j].forEach(function (i) { if (w.owner[i] !== 'player' && !seen[i]) { seen[i] = true; list.push(i); } });
+    });
+    list = list.map(function (i) {
+      var st = innerStage(w, i), out = outerStage(st);
+      return { i: i, st: st, outer: out.general, ready: W.ADJ[w.at].indexOf(i) >= 0, brk: breached(w, i),
+               threat: !!(w.threat && w.threat.f === w.owner[i]) };
+    }).sort(function (a, b) { return (b.ready - a.ready) || (W.node(a.i).tier - W.node(b.i).tier); });
+    intelCache = { key: key, list: list };
+    return list;
+  }
+  function troopText(units) {
+    return S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ');
+  }
+  function statText(g) { return S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + ' ' + g[k]; }).join('　'); }
+  // 地圖右側的精簡版
+  function intelBox() {
+    var list = neighborIntel();
+    if (!list.length) return '';
+    return '<div class="wbox intel"><h3>🔍 鄰近敵城武將 <button class="tiny" data-intel="1">詳細</button></h3>' + list.map(function (r) {
+      var n = W.node(r.i), g = r.st.general;
+      return '<p class="intel-row' + (r.ready ? ' ready' : '') + '" data-seecity="' + r.i + '"><i class="fdot" style="background:' + S.FACTIONS[r.st.faction].color + '"></i>' +
+        '<b>' + n.name + '</b> ' + (W.SIG[g.name] ? '⭐' : '') + g.name + ' <small class="muted">' + S.STAT_KEYS.map(function (k) { return g[k]; }).join('/') + ' Lv' + r.st.lv.general + '</small>' +
+        (r.ready ? ' <small class="on">可出兵</small>' : '') + (r.brk ? ' <small class="on">外圍已破</small>' : '') + '</p>';
+    }).join('') + '<small class="muted">數字依序是' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k]; }).join('/') + '；點一下在地圖上選取</small></div>';
+  }
+  // 彈出視窗的完整版 (任何分頁都能打開)
+  function showIntel() {
+    var old = document.getElementById('detail'); if (old) old.remove();
+    var w = world(), list = profile.world ? neighborIntel() : [];
+    var h = '<div class="detail-box"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>🔍 鄰近敵城武將</h2>' +
+      '<p class="muted small">和我軍領地相鄰的敵城（' + W.monthText(w.turn) + '）。攻城要先打倒外圍甕城守將，再攻內城的守將。我軍主將：' + statText(playerArmy()) + '</p>' +
+      (list.length ? '' : '<p>目前沒有相鄰的敵城。</p>') +
+      list.map(function (r) {
+        var n = W.node(r.i), st = r.st, g = st.general, f = st.faction, beaten = (w.beaten || {})[g.name];
+        return '<section class="dcard" style="border-left-color:' + S.FACTIONS[f].color + '">' +
+          '<h3>' + n.name + ' <small>' + { c: '城', k: '首都', p: '關隘' }[n.kind] + ' ' + stars(n.tier) + '・' + facName(f) +
+            (r.ready ? '・<b class="on">可以出兵</b>' : '・要先行軍到相鄰的城') + (r.brk ? '・<b class="on">外圍已破</b>' : '') +
+            (r.threat ? '・<b class="bad">這個勢力正在進攻我軍</b>' : '') + '</small></h3>' +
+          '<p>守將 <b>' + g.name + '</b>' + (st.named ? ' <small class="q-unique">名將</small>' : '') + (beaten ? ' <small class="muted">（曾被你打敗）</small>' : '') +
+            '　Lv' + st.lv.general + '　' + statText(g) + sigLine(g.name) + '</p>' +
+          '<p>敵軍 ' + troopText(st.units) + '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) + '</p>' +
+          '<p>① 外圍甕城守將 <b>' + r.outer.name + '</b>　' + statText(r.outer) + '</p>' +
+          '<p class="muted small">獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗・掉落 iLv' + stageIlvl(st.scale) + '</p>' +
+          '<button data-seecity="' + r.i + '">🗺 在地圖上查看</button></section>';
+      }).join('') + '</div>';
+    var el = document.createElement('div'); el.id = 'detail'; el.className = 'detail'; el.innerHTML = h;
+    el.addEventListener('click', function (e) { if (e.target === el) el.remove(); });
+    campEl.appendChild(el);
+  }
+
   function renderEquipBox() {
     var sets = S.setStatus(profile.equip);
     return S.t('<div class="box wide"><h3>裝備 ') + '<button data-bestgear="1" class="best-gear" title="從背包和身上挑出總價值最高的組合（套裝加成也算），剩下的武器、頭盔、鎧甲分給出戰的士兵">⚡ 最佳裝備</button>' + S.t(' <small>') +
@@ -616,7 +674,8 @@
       '<p class="msg camp-msg' + (campMsg ? '' : ' empty') + '" title="' + esc(campMsg) + '">' + (campMsg ? esc(campMsg) : '&nbsp;') + '</p>' +   // 固定保留一行，分頁列不會上下跳
       '<nav class="camp-tabs">' + CAMP_TABS.map(function (t) {
         return '<button data-tab="' + t[0] + '"' + (t[0] === campTab ? ' class="on"' : '') + '>' + t[1] + tabBadge(t[0]) + '</button>';
-      }).join('') + '<button data-detail="1" class="detail-btn" title="主將、每位士兵與裝備的完整說明">📋 部隊詳情</button></nav>' +
+      }).join('') + '<button data-detail="1" class="detail-btn" title="主將、每位士兵與裝備的完整說明">📋 部隊詳情</button>' +
+        (profile.world ? '<button data-intel="1" title="和我軍領地相鄰的敵城守將、兵力與能力">🔍 鄰近武將</button>' : '') + '</nav>' +
       '<div class="camp-page">' + renderTab() + '</div>' +
       S.t('<div class="camp-foot"><button id="btn-reset" class="danger">重新建立武將</button></div>');
 
@@ -668,7 +727,7 @@
 
   campEl.addEventListener('click', function (e) {
     if (view !== 'camp' || !profile) return;
-    var b = e.target.closest('button') || e.target.closest('[data-pick]');
+    var b = e.target.closest('button') || e.target.closest('[data-pick]') || e.target.closest('[data-seecity]');
     if (!b || b.disabled) return;
     var d = b.dataset, C2 = C;
     if (d.tab) {
@@ -818,6 +877,14 @@
     } else if (d.detail) {
       showDetail();
       return;
+    } else if (d.intel) {
+      sfx('click'); showIntel();
+      return;
+    } else if (d.seecity != null) {
+      var dl2 = document.getElementById('detail'); if (dl2) dl2.remove();
+      mapUI.sel = Number(d.seecity); sfx('click');
+      if (campTab === 'go') { refreshSide(); return; }
+      campTab = 'go'; campMsg = '';
     } else if (d.closedetail) {
       var dl = document.getElementById('detail'); if (dl) dl.remove();
       return;
@@ -930,7 +997,7 @@
     if (f === 'player' && !here) h += fortBox(i);
     } else h += '<p class="muted">我軍的城。要沿著道路行軍過去</p>';
     h += '</div>';
-    return h + factionsAndLog();
+    return h + intelBox() + factionsAndLog();
   }
   // 野外討伐點的情報
   function campPanel(k) {

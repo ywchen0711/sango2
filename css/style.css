@@ -486,3 +486,11 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .siege-steps span { flex: 1; padding: 3px 6px; border: 1px solid #8a6a40; border-radius: 4px; color: #6a5434; background: #f4e8cc; }
 .siege-steps span.now { background: #2c6e20; color: #fff; border-color: #1f5416; font-weight: bold; }
 .siege-steps span.done { background: #e0d8c0; color: #4a6a2a; }
+/* 鄰近敵城武將 */
+.wbox.intel h3 { display: flex; align-items: center; gap: 6px; }
+.wbox.intel h3 .tiny { margin-left: auto; }
+.intel-row { margin: 2px 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.intel-row:hover { background: rgba(255, 236, 170, 0.12); }
+.intel-row.ready { background: rgba(255, 90, 60, 0.12); }
+.intel-row .on, .dcard .on { color: #90e070; }
+.dcard .bad { color: #ff8060; }

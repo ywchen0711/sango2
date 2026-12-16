@@ -229,7 +229,7 @@
     return !!(profile.unified || {})[S.DIFFICULTY_KEYS[i - 1]];
   }
   function stageIlvl(i) { return Math.min(S.MAX_ILVL, i + 1 + D().ilvl); }
-  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf }; }
+  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf, siege: cur && !exploring ? cur.siege : null }; }
 
   function playerArmy() { return S.playerArmy(profile); }
   function playerLevels() { return S.playerLevels(profile); }
@@ -778,7 +778,8 @@
       var st = W.stage(w, i);
       h += '<p>守將 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + st.general[k]; }).join(' ') + '）<br>' +
         '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = st.units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ') +
-        '　Lv' + st.lv.spear + '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗' +
+        '　Lv' + st.lv.spear + '<br>🏯 箭塔 ×' + st.siege.towers + ' <small class="muted">（射程 5，會射靠近的部隊；可以拆掉，兵力打光就算贏）</small>' +
+        '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗' +
         (st.drops ? '＋' + st.drops.map(function (dr) {
           if (dr.unique) return '<span class="q-unique">' + S.UNIQUES[dr.unique].name + '</span>';
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
@@ -847,7 +848,7 @@
     (function chunk() {
       if (job.cancel) return;
       for (var k = 0; k < 4 && done < SIMS; k++, done++) {
-        var b = new S.Battle([mine, enemyArmy(st)], { levels: lv, control: [false, false], autoTactics: [true, false], eliteChance: D().elite, ilvl: ilvl });
+        var b = new S.Battle([mine, enemyArmy(st)], { levels: lv, control: [false, false], autoTactics: [true, false], eliteChance: D().elite, ilvl: ilvl, siege: st.siege });
         var guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
         if (b.winner === 0) wins++;
       }

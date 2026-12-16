@@ -44,7 +44,7 @@
   B.rollElites = function (chance) {
     var self = this;
     this.units.forEach(function (u) {
-      if (u.side === 1 && !u.isGeneral && self.rng() < chance) self.makeElite(u, S.rollEliteAffixes(self.rng));
+      if (u.side === 1 && !u.isGeneral && !u.structure && self.rng() < chance) self.makeElite(u, S.rollEliteAffixes(self.rng));
     });
   };
 

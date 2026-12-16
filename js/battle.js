@@ -62,7 +62,8 @@
     }
     // 等級加成 (opts.levels[side] = { general: 2, spear: 1, ... }) 與裝備的全軍士兵加成 (army.troopBonus)
     var lv = battle.levels && battle.levels[side];
-    this.level = (lv && (lv[type] != null ? lv[type] : lv[S.baseType(type)])) || 0;   // 特殊兵種比照基本兵種的等級
+    this.level = (lv && (st.structure ? lv.archer : lv[type] != null ? lv[type] : lv[S.baseType(type)])) || 0;   // 箭塔比照弓兵的等級
+    this.structure = !!st.structure;   // 特殊兵種比照基本兵種的等級
     var named = preset && preset.name != null;   // 士兵角色 (soldiers.js)：能力已含等級，名字、技能等級、特效都由 preset 帶入
     var bonus = (named ? 0 : this.level * S.LEVEL.BONUS) + (this.isGeneral ? 0 : army.troopBonus || 0);   // 士兵角色的等級已算在 preset 裡
     if (bonus) {
@@ -181,6 +182,7 @@
     }
     if (this.explore) this.deployExplore();
     else { this.deploy(0); this.deploy(1); }
+    if (opts.siege && !this.explore) this.placeTowers(opts.siege);   // 攻城戰：守方的箭塔
     if (opts.eliteChance && !this.explore) this.rollElites(opts.eliteChance);   // 一般出征：敵兵依機率成為精英
     // 玩家操控的主將一開場就出陣 (沒有被操控時自己找最近的敵人)；電腦方的主將照舊先在後方觀望
     for (var s = 0; s < 2; s++) if (this.control[s] && this.generals[s]) this.generals[s].engaged = true;
@@ -528,6 +530,21 @@
     });
   };
 
+  // 箭塔蓋在守方半場、城寨和石柱旁邊；siege = { side: 守方, towers: 座數 }
+  var TOWER_SPOTS = [[26, 5], [26, 16], [29, 10], [29, 11], [22, 2], [22, 19]];
+  Battle.prototype.placeTowers = function (siege) {
+    var n = Math.min(TOWER_SPOTS.length, siege.towers || 0), self = this;
+    for (var i = 0, k = 0; k < n && i < TOWER_SPOTS.length * 3; i++) {
+      var p = TOWER_SPOTS[i % TOWER_SPOTS.length], x = siege.side === 1 ? p[0] : this.cols - 1 - p[0], y = p[1] + Math.floor(i / TOWER_SPOTS.length) * (p[1] < 11 ? 1 : -1);
+      if (!this.isFree(x, y, null)) continue;
+      var t = this.addUnit(siege.side, 'tower', x, y, this.armies[siege.side]);
+      t.facing = siege.side === 1 ? -1 : 1; t.engaged = true; k++;
+    }
+    this.towers = this.units.filter(function (u) { return u.structure; }).length;
+    if (this.towers) this.log.push(S.t('守方有 ') + this.towers + S.t(' 座箭塔'));
+  };
+  Battle.prototype.fighters = function (side) { return this.alive(side).filter(function (u) { return !u.structure; }); };
+
   Battle.prototype.addUnit = function (side, type, x, y, army, preset) {
     var u = new Unit(this, side, type, x, y, army, preset);
     this.units.push(u);
@@ -615,6 +632,10 @@
 
   Battle.prototype.think = function (u) {
     var enemies = this.alive(1 - u.side);
+    if (u.structure) {            // 箭塔：只射射程內的敵人
+      if (!this.tryAttack(u, enemies.filter(function (e) { return !e.structure; }))) u.thinkCd = 0.25;
+      return;
+    }
     if (this.explore) {
       enemies = this.exploreThink(u);
       if (!enemies) return;
@@ -640,7 +661,7 @@
     // 電腦方主將：先在後方觀望，敵軍接近 / 己方兵少 / 超過觀望時間才出擊
     if (!u.engaged) {
       var near = enemies.some(function (e) { return cheb(u.x, u.y, e.x, e.y) <= S.GENERAL_ENGAGE_DIST; });
-      var friends = this.alive(u.side).length - 1;
+      var friends = this.fighters(u.side).length - 1;
       if (near || friends <= S.GENERAL_ENGAGE_FRIENDS || this.time >= S.GENERAL_HOLD_TIME) {
         u.engaged = true;
         this.addText(u, S.t('出陣!'), '#f8d838', 1.0);
@@ -1126,7 +1147,7 @@
       else if (!this.generalAlive(1)) { this.state = 'over'; this.winner = 0; }
       return;
     }
-    var a0 = this.alive(0).length, a1 = this.alive(1).length;
+    var a0 = this.fighters(0).length, a1 = this.fighters(1).length;   // 箭塔不算：兵都沒了就輸
     if (a0 && a1) return;
     this.state = 'over';
     this.winner = a0 ? 0 : a1 ? 1 : -1;
@@ -1135,7 +1156,7 @@
   Battle.prototype.timeUp = function () {
     var ratio = [0, 1].map(function (side) {
       var cur = 0, max = 0;
-      this.units.forEach(function (u) { if (u.side === side) { cur += u.hp / u.maxHp; max += 1; } });
+      this.units.forEach(function (u) { if (u.side === side && !u.structure) { cur += u.hp / u.maxHp; max += 1; } });
       return cur / max;
     }, this);
     this.state = 'over';
@@ -1152,7 +1173,7 @@
   Battle.prototype.stats = function (side) {
     var s = { hp: 0, cavalry: 0, archer: 0, spear: 0 };
     this.units.forEach(function (u) {
-      if (u.side !== side || u.dead || S.UNIT_TYPES[u.type].beast) return;
+      if (u.side !== side || u.dead || S.UNIT_TYPES[u.type].beast || u.structure) return;
       if (u.isGeneral) s.hp = u.hp;
       else s[S.baseType(u.type)] += u.hp;   // 特殊兵種算進基本兵種 (戰象、刺客 → 騎；術士 → 弓；藤甲 → 步)
     });

@@ -168,7 +168,7 @@
   B.knockback = function (e, dx, dy) {
     var sx = Math.sign(Math.round(dx)) || Math.sign(dx), sy = Math.sign(Math.round(dy)) || Math.sign(dy);
     var nx = e.x + sx, ny = e.y + sy;
-    if (e.isMoving() || !this.canStep(e.x, e.y, sx, sy, e, false)) return;
+    if (e.structure || e.isMoving() || !this.canStep(e.x, e.y, sx, sy, e, false)) return;
     this.occ[this.idx(e.x, e.y)] = null;
     this.occ[this.idx(nx, ny)] = e;
     e.fromX = e.x; e.fromY = e.y;

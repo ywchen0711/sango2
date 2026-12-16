@@ -88,6 +88,10 @@ window.Sango = window.Sango || {};
   };
   S.ENEMY_KINDS = ['rattan', 'sorcerer', 'assassin', 'elephant'];
   // 兵種的「基本兵種」：相剋、布陣、等級加成都用它 (槍兵 / 弓兵 / 騎兵本身就是基本兵種)
+  // 攻城戰的箭塔 (建築)：不會移動、不算進勝負，射程 5、從高處射箭；攻方可以把它拆掉
+  S.UNIT_TYPES.tower = { name: S.t('箭塔'), hp: 360, mp: 0, atk: 13, def: 16, int: 0, spr: 14,
+                         range: 5, moveTime: 99, attackTime: 1.6, ranged: true, meleePenalty: 1, structure: true,
+                         skills: { phys: [], magic: [] } };
   S.baseType = function (t) { var d = S.UNIT_TYPES[t]; return (d && d.base) || t; };
   S.STAT_VARIANCE = 0.15;
 

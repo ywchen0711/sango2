@@ -194,7 +194,7 @@
 
   // ---- 平衡參數 (tools/world-sim.js 用來調整)：敵軍等級 = 城的等級×tier + base + 領地×own + 月數×turn，名將據點再加 named ----
   // 守將能力 ×(stat0 + 城的等級×statTier + 領地×statOwn)，最多 1；早期的小城守將比較弱，越往後越接近原本的能力
-  var BAL = { tier: 1.6, base: -2.8, own: 0.3, turn: 0.03, named: 3, camp: -1.5, stat0: 0.75, statTier: 0.06, statOwn: 0.008, namedStat: 0.15 };
+  var BAL = { tier: 1.6, base: -3.3, own: 0.3, turn: 0.03, named: 3, camp: -1.5, stat0: 0.75, statTier: 0.06, statOwn: 0.008, namedStat: 0.15 };
   function enemyLv(tier, own, turn, named) { return Math.max(0, Math.round(tier * BAL.tier + BAL.base + own * BAL.own + turn * BAL.turn)) + (named ? BAL.named : 0); }
   function statMul(tier, own, named) { return Math.min(1, BAL.stat0 + tier * BAL.statTier + own * BAL.statOwn + (named ? BAL.namedStat : 0)); }
   function scaleGen(o, k) { return { name: o[0], hp: Math.round(o[1] * k), war: Math.round(o[2] * k), int: Math.round(o[3] * k), lead: Math.round(o[4] * k), beard: o[5] }; }
@@ -279,6 +279,9 @@
       title: defend ? n[1] + '保衛戰' : n[1] + (n[6] === 'p' ? '攻關戰' : '攻城戰'),
       general: scaleGen(o, statMul(tier, own, named)),
       units: units, named: named,
+      // 攻城：守方的箭塔 (城越大越多，關隘、首都再多一座)；保衛戰是我軍的城，箭塔數 = 1 + 城防等級
+      siege: defend ? { side: 0, towers: 1 + ((w.forts || {})[i] || 0) }
+                    : { side: 1, towers: Math.min(4, (tier <= 1 ? 1 : tier <= 3 ? 2 : 3) + (n[6] === 'c' ? 0 : 1)) },
       lv: { general: lv + (named ? BAL.named : 0), spear: lv + (named ? Math.max(0, BAL.named - 1) : 0), archer: lv + (named ? Math.max(0, BAL.named - 1) : 0), cavalry: lv + (named ? Math.max(0, BAL.named - 1) : 0) },
       gold: Math.round((60 + 35 * tier + 5 * own) * (defend ? 0.8 : 1)),
       exp: Math.round((80 + 45 * tier + 8 * own) * (defend ? 0.8 : 1)),

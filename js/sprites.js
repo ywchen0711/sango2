@@ -71,16 +71,17 @@
     '.oHohhhhhhhhhhho',
     '.oHhhhhhhhhhhoo.',
     '..ohhhhhhhhhho..',
-    '...ohhooooohho..',
-    '...oho....oho...',
-    '...oo.....oo....',
-    '..oo.....oo.....',
+    '...ohhhoooohhho.',
+    '...ohoho..ohoho.',
+    '...ohoho..ohoho.',
+    '...ooooo..ooooo.',
     '................'
   ];
+  // 奔跑：四條腿保持筆直，前後各有一條抬起 (短一格)
   var CAVALRY_LEGS = [
-    '..oho.....oho...',
-    '..oo.......oo...',
-    '.oo.......oo....'
+    '...ohoho..ohoho.',
+    '...ohooo..oooho.',
+    '...ooo......ooo.'
   ];
 
   var GENERAL = withRows(CAVALRY, 0, [

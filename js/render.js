@@ -552,8 +552,61 @@
     g.globalAlpha = 1;
   };
 
+  // ---- 箭塔：石砌底座、木造望樓、瓦頂和隊伍旗 (16x26，腳對齊格子底部) ----
+  var TOWER_ART = [
+    '.......f........',
+    '.......fFF......',
+    '.......fFFF.....',
+    '.......f........',
+    '....rrrrrrrr....',
+    '...rRRRRRRRRr...',
+    '..rRRRRRRRRRRr..',
+    '.krrrrrrrrrrrrk.',
+    '..kwkwwkwwkwwk..',
+    '..kwd.dwwd.dwk..',
+    '..kwwwwwwwwwwk..',
+    '..kkkkkkkkkkkk..',
+    '...kbk....kbk...',
+    '...kb.k..k.bk...',
+    '...kb..kk..bk...',
+    '...kb.k..k.bk...',
+    '..kssssssssssk..',
+    '..ksSssSssSssk..',
+    '..kssssssssssk..',
+    '..kSssSssSsssk..',
+    '..kssssDDssssk..',
+    '..ksSssDDsSssk..',
+    '..kssssDDssssk..',
+    '..kkkkkkkkkkkk..'];
+  var TOWER_PAL = { k: '#2e1e12', r: '#6a3a2a', R: '#8a4a32', w: '#a8743e', d: '#3a2414', b: '#7a5230',
+                    s: '#c8b898', S: '#a89878', D: '#4a3424', f: '#5a4030' };
+  var towerImgs = {};
+  function towerImg(side, white) {
+    var key = side + (white ? 'w' : ''); if (towerImgs[key]) return towerImgs[key];
+    var c = document.createElement('canvas'); c.width = 16; c.height = TOWER_ART.length;
+    var g = c.getContext('2d'), flag = side === 0 ? '#58a8f8' : '#f86838';
+    TOWER_ART.forEach(function (row, y) {
+      for (var x = 0; x < 16; x++) {
+        var ch = row[x]; if (ch === '.') continue;
+        g.fillStyle = white ? '#ffffff' : ch === 'F' ? flag : TOWER_PAL[ch];
+        g.fillRect(x, y, 1, 1);
+      }
+    });
+    return (towerImgs[key] = c);
+  }
+  Renderer.prototype.drawTower = function (u) {
+    var g = this.ctx, T = S.TILE, x = Math.round(u.x * T), y = Math.round(u.y * T);
+    var img = towerImg(u.side, u.flashT > 0 || u.dead);
+    g.fillStyle = 'rgba(30,20,10,0.35)'; g.beginPath(); g.ellipse(x + 8, y + 15, 7, 2.5, 0, 0, Math.PI * 2); g.fill();
+    g.drawImage(img, x, y + T - img.height);
+    if (u.dead || !this.showBars) return;
+    g.fillStyle = '#202020'; g.fillRect(x + 2, y + 15, 12, 2.5);
+    g.fillStyle = BAR_COLORS[u.side]; g.fillRect(x + 2, y + 15, 12 * Math.max(0, u.hp / u.maxHp), 1.5);
+  };
+
   Renderer.prototype.drawUnit = function (u, time) {
     if (u.dead && Math.floor(u.deathT * 16) % 2) return;   // 陣亡閃爍
+    if (u.structure) { this.drawTower(u); return; }
     var g = this.ctx;
     var T = S.TILE;
     var x = u.posX() * T, y = u.posY() * T;

@@ -155,7 +155,7 @@ window.Sango = window.Sango || {};
     heal:    { name: S.t('治療'), kind: 'magic', mp: 14, heal: 4, support: true, color: '#60ff90',
                desc: S.t('回復附近兵力最低的友軍 (智力 ×4)') },
     rally:   { name: S.t('鼓舞'), kind: 'magic', mp: 15, support: true, radius: 2, color: '#ff9040',
-               buff: { stat: 'atk', mul: 1.25, dur: 6, label: S.t('攻↑') }, desc: S.t('周圍 2 格友軍攻擊 +25% 6 秒') },
+               buff: { stat: 'atk', mul: 1.25, dur: 6, label: S.t('攻↑') }, desc: S.t('周圍 2 格友軍攻擊 +25% 6 秒，可疊加 3 層') },
     // ---- 更多特技 ----
     // slow: 緩速秒數 (移動與攻擊變慢)  drain: 傷害的多少比例回復自己  knock: 擊退一格
     triple:      { name: S.t('三段突'), kind: 'physical', mp: 16, power: 0.6, hits: 3, desc: S.t('0.6 倍物理傷害 ×3') },
@@ -170,9 +170,9 @@ window.Sango = window.Sango || {};
     meteor:      { name: S.t('隕石'),   kind: 'magic', mp: 28, power: 1.7, area: 1, stun: 1, element: 'fire', color: '#ff9040', fx: 'bolt',
                    desc: S.t('大範圍火屬性魔法傷害並混亂 1 秒') },
     guardian:    { name: S.t('護盾'),   kind: 'magic', mp: 15, support: true, radius: 2, color: '#60a0ff',
-                   buff: { stat: 'def', mul: 1.3, dur: 6, label: S.t('防↑') }, desc: S.t('周圍 2 格友軍防禦 +30% 6 秒') },
+                   buff: { stat: 'def', mul: 1.3, dur: 6, label: S.t('防↑') }, desc: S.t('周圍 2 格友軍防禦 +30% 6 秒，可疊加 3 層') },
     focus:       { name: S.t('凝神'),   kind: 'magic', mp: 15, support: true, radius: 2, color: '#c0a0ff',
-                   buff: { stat: 'int', mul: 1.3, dur: 6, label: S.t('智↑') }, desc: S.t('周圍 2 格友軍智力 +30% 6 秒') },
+                   buff: { stat: 'int', mul: 1.3, dur: 6, label: S.t('智↑') }, desc: S.t('周圍 2 格友軍智力 +30% 6 秒，可疊加 3 層') },
     // ---- 更多法術 ----  bounce: 閃電跳到附近幾個敵人  cleanse: 解除周圍友軍的燃燒 / 流血 / 緩速 / 混亂
     chainBolt:   { name: S.t('連鎖雷'), kind: 'magic', mp: 20, power: 1.1, bounce: 2, color: '#a0d0ff', fx: 'bolt',
                    desc: S.t('1.1 倍魔法傷害，閃電再跳到附近 2 個敵人 (0.7 倍)') },

@@ -160,6 +160,7 @@
       self.addBurst(a, '#ff9040');
     });
     this.effects.push({ fx: 'ring', x: g.posX(), y: g.posY(), color: '#ff9040', t: 0, dur: 0.6 });
+    this.zone(g, def.buffRadius, '#ff9040');   // 鼓舞的範圍
     this.addText(g, def.name + '!', '#ff9040', 1.1, -0.6);
     this.sound('rally', g);
     return '';

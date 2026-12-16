@@ -732,6 +732,13 @@
       g.fillStyle = (S.QUALITIES[u.quality] || { color: '#ff9040' }).color;   // 名將是橘色
       g.fillRect(x + 3, y + 14, 10, 1);
     }
+    var BUFF_COL = { atk: '#ff6040', def: '#60a0ff', int: '#c080ff', spr: '#70e0c0' }, bi = 0;
+    if (!u.dead) for (var bk in BUFF_COL) {        // 身上有團隊增益：腳下的彩色光圈，層數越多越亮、越大
+      var n = u.stacks ? u.stacks(bk) : 0; if (!n) continue;
+      g.strokeStyle = BUFF_COL[bk]; g.globalAlpha = 0.35 + 0.2 * n; g.lineWidth = 0.8 + 0.4 * n;
+      g.beginPath(); g.ellipse(x + 8, y + 14, 7 + bi * 2 + n, 2.6 + bi * 0.8 + n * 0.4, 0, 0, Math.PI * 2); g.stroke();
+      g.globalAlpha = 1; bi++;
+    }
     if (u.elite && !u.dead) {     // 精英：腳下閃動的紫色光環
       g.fillStyle = (u.brute ? 'rgba(255,120,40,' : 'rgba(200,110,255,') + (0.35 + 0.2 * Math.sin(time * 5)) + ')';   // 強敵是橘色光環
       g.beginPath(); g.ellipse(x + 8, y + 14, u.brute ? 11 : 9, u.brute ? 4.5 : 3.5, 0, 0, Math.PI * 2); g.fill();
@@ -803,6 +810,9 @@
       g.fillRect(x + 13, y + 7, 1, 3);
       g.fillRect(x + 12, y + 8, 3, 1);
     }
+    var sa = u.stacks ? u.stacks('atk') : 0, sd = u.stacks ? u.stacks('def') : 0;   // 疊加的層數
+    if (sa > 1) this.text('×' + sa, x + 17, y + 6, 4, '#ff8060', 'left', '#000');
+    if (sd > 1) this.text('×' + sd, x + 17, y + 10, 4, '#80b0ff', 'left', '#000');
   };
 
   Renderer.prototype.drawOrb = function (p) {
@@ -852,6 +862,11 @@
       g.lineCap = 'round';
       g.beginPath(); g.moveTo(cx, cy); g.lineTo(fx.x2 * S.TILE + 8, fx.y2 * S.TILE + 8); g.stroke();
       g.lineCap = 'butt';
+    } else if (fx.fx === 'zone') {                // 團隊增益的範圍：方形的地面光
+      var T = S.TILE, x0 = (fx.x - fx.r) * T, y0 = (fx.y - fx.r) * T, sz = (fx.r * 2 + 1) * T;
+      g.globalAlpha = 0.22 * (1 - k) + 0.05; g.fillStyle = fx.color; g.fillRect(x0, y0, sz, sz);
+      g.globalAlpha = Math.min(1, (1 - k) * 1.6); g.strokeStyle = fx.color; g.lineWidth = 1.5; g.setLineDash([3, 2]);
+      g.strokeRect(x0 + 0.75, y0 + 0.75, sz - 1.5, sz - 1.5); g.setLineDash([]);
     } else if (fx.fx === 'ring') {
       g.strokeStyle = fx.color;
       g.lineWidth = 3 * (1 - k) + 0.5;

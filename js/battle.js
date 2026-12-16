@@ -117,12 +117,20 @@
   Unit.prototype.posY = function () { return this.fromY + (this.y - this.fromY) * this.progress(); };
 
   // 套用增益 / 減益後的數值
+  // 增益可以疊加 (最多 S.BUFF_STACKS 層，加總：+25% ×2 層 = +50%)；減益取乘積
   Unit.prototype.stat = function (name) {
-    var v = this[name];
+    var up = 0, down = 1;
     for (var i = 0; i < this.buffs.length; i++) {
-      if (this.buffs[i].kind === 'stat' && this.buffs[i].stat === name) v *= this.buffs[i].mul;
+      var b = this.buffs[i];
+      if (b.kind !== 'stat' || b.stat !== name) continue;
+      if (b.mul > 1) up += b.mul - 1; else down *= b.mul;
     }
-    return v;
+    return this[name] * (1 + up) * down;
+  };
+  Unit.prototype.stacks = function (name) {
+    var n = 0;
+    for (var i = 0; i < this.buffs.length; i++) if (this.buffs[i].kind === 'stat' && this.buffs[i].stat === name && this.buffs[i].mul > 1) n++;
+    return n;
   };
   Unit.prototype.findBuff = function (kind, stat) {
     for (var i = 0; i < this.buffs.length; i++) {
@@ -1039,6 +1047,11 @@
     return near ? 0.75 : 1;
   };
 
+  // 團隊增益的範圍：地上亮出一塊方形 (cheb 半徑 r)，讓玩家看到哪些格子吃得到
+  Battle.prototype.zone = function (u, r, color) {
+    this.effects.push({ fx: 'zone', x: u.x, y: u.y, r: r, color: color || '#ffd060', t: 0, dur: 1.3 });
+  };
+
   // 命中結算：傷害、範圍波及、多段、附加狀態
   Battle.prototype.resolveHit = function (u, e, hit) {
     if (e.dead) return;
@@ -1165,6 +1178,7 @@
           (a.hp < a.maxHp * 0.85 || a.buffs.some(function (bf) { return bad[bf.kind] || (bf.kind === 'stat' && bf.mul < 1); }));
       });
       if (list.length < 2) return false;
+      this.zone(u, sk.radius, sk.color);
       list.forEach(function (a) {
         a.buffs = a.buffs.filter(function (bf) { return !bad[bf.kind] && !(bf.kind === 'stat' && bf.mul < 1); });
         var amt = Math.round(a.maxHp * sk.cleanse);
@@ -1175,9 +1189,10 @@
       this.sound('heal', u);
     } else if (sk.buff) {
       var targets = allies.filter(function (a) {
-        return cheb(a.x, a.y, u.x, u.y) <= sk.radius && !a.findBuff('stat', sk.buff.stat);
+        return cheb(a.x, a.y, u.x, u.y) <= sk.radius && a.stacks(sk.buff.stat) < S.BUFF_STACKS;
       });
       if (targets.length < 2) return false;
+      this.zone(u, sk.radius, sk.color);
       targets.forEach(function (a) {
         self.addBuff(a, { kind: 'stat', stat: sk.buff.stat, mul: sk.buff.mul, t: sk.buff.dur });
         self.addBurst(a, sk.color);
@@ -1251,7 +1266,17 @@
   };
 
   // 同類狀態只保留一個 (重新施放會刷新時間)
+  S.BUFF_STACKS = 3;
   Battle.prototype.addBuff = function (u, buff) {
+    if (buff.kind === 'stat' && buff.mul > 1) {   // 增益疊加：滿了就換掉最快結束的那層
+      var same = u.buffs.filter(function (b) { return b.kind === 'stat' && b.stat === buff.stat && b.mul > 1; });
+      if (same.length >= S.BUFF_STACKS) {
+        var oldest = same.reduce(function (a, b) { return b.t < a.t ? b : a; });
+        u.buffs.splice(u.buffs.indexOf(oldest), 1);
+      }
+      u.buffs.push(buff);
+      return;
+    }
     var old = u.findBuff(buff.kind, buff.stat);
     if (old) u.buffs.splice(u.buffs.indexOf(old), 1);
     u.buffs.push(buff);

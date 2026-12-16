@@ -201,14 +201,32 @@
                  elite:  { name: '精銳之城', lv: 2, q: 2, eliteAff: 0.2, extra: 1, color: '#ff9040' },
                  heroes: { name: '猛將雲集', lv: 4, q: 4, eliteAff: 0.5, extra: 2, color: '#ff5040' },
                  tyrant: { name: '霸主之城', lv: 7, q: 6, eliteAff: 0.8, extra: 3, color: '#ff3070' } };
-  function rollTraits() {
+  // 開新局時選：史實 (依 190 年各路諸侯的實力) 或隨機
+  var STRENGTH = { history: '依照史實', random: '隨機' };
+  // 史實：[首都的強度, 其他城的強度]；董卓挾天子、袁紹四世三公最強，黃巾與小諸侯較弱
+  var HISTORY = { dong: ['tyrant', 'heroes'], yuan: ['heroes', 'elite'], cao: ['heroes', 'elite'], sun: ['heroes', 'elite'],
+                  shu: ['elite', 'elite'], zan: ['elite', null], biao: ['elite', null], ma: ['elite', 'elite'], meng: ['elite', null],
+                  zhang: ['elite', null], lu: [null, null], du: [null, null], tao: [null, 'weak'], kong: [null, 'weak'],
+                  yao: [null, 'weak'], xie: [null, 'weak'], yellow: ['elite', 'weak'] };
+  var RANK = { weak: 0, null: 1, elite: 2, heroes: 3, tyrant: 4 };
+  function rollTraits(mode) {
     return NODES.map(function (n, i) {
       if (n[5] === 'player') return null;
       var r = S.random();
       if (ADJ[BYID.zhuo].indexOf(i) >= 0) return r < 0.4 ? 'weak' : null;   // 起兵地旁邊的城不會太強，開局才打得動
+      if (mode === 'history') {
+        var h = HISTORY[n[5]] || [null, null], t = n[6] === 'k' ? h[0] : h[1];
+        if ((n[7] || n[6] === 'p') && RANK[t] < RANK.elite) t = 'elite';   // 有名將坐鎮的城、關隘至少是精銳
+        if (r < 0.15 && t !== 'tyrant') t = ['weak', null, 'elite', 'heroes', 'tyrant'][RANK[t] + 1];   // 小小的變數
+        return t;
+      }
       return r < 0.06 ? 'tyrant' : r < 0.18 ? 'heroes' : r < 0.42 ? 'elite' : r < 0.55 ? 'weak' : null;
     });
   }
+  // 成長速度：敵人隨月份變強的快慢 (等級、隊數、武將品質都乘上這個倍率)
+  var GROWTH = { slow: { name: '緩慢', m: 0.5 }, normal: { name: '標準', m: 1 }, fast: { name: '快速', m: 1.6 }, extreme: { name: '極速', m: 2.4 } };
+  var GROWTH_KEYS = ['slow', 'normal', 'fast', 'extreme'];
+  function grownTurn(w) { return w.turn * (GROWTH[w.growth] || GROWTH.normal).m; }
   function cityTrait(w, i) { return (w.traits || [])[i] || null; }
   function statMul(tier, own, named) { return Math.min(1, BAL.stat0 + tier * BAL.statTier + own * BAL.statOwn + (named ? BAL.namedStat : 0)); }
   function scaleGen(o, k) { return { name: o[0], hp: Math.round(o[1] * k), war: Math.round(o[2] * k), int: Math.round(o[3] * k), lead: Math.round(o[4] * k), beard: o[5] }; }
@@ -216,11 +234,15 @@
   var FORT_HOLD = [0, 0.4, 0.65, 0.85], FORT_UPKEEP = 6;   // 城防 0-3 級：自己守住的機率；每級每月維持費
 
   // ======================= 天下的狀態 =======================
-  function create(diff) {
+  // opts = { strength: 'history' | 'random', growth: GROWTH_KEYS }
+  function create(diff, opts) {
+    opts = opts || {};
+    var strength = STRENGTH[opts.strength] ? opts.strength : 'random';
     return {
       v: 1, diff: diff || 'normal', turn: 0, at: BYID.zhuo, from: BYID.zhuo,
+      strength: strength, growth: GROWTH[opts.growth] ? opts.growth : 'normal',
       owner: NODES.map(function (n) { return n[5]; }),
-      traits: rollTraits(),   // 每座城的強弱 (開局隨機)
+      traits: rollTraits(strength),   // 每座城的強弱 (開局決定)
       // 每座城的守將：首都是君主，關隘與指定的城有名將，其他輪流派部將
       chief: NODES.map(function (n) { return n[7] || null; }),
       taken: NODES.map(function (n) { return n[5] === 'player'; }),   // 曾經攻下 (首次獎勵只拿一次)
@@ -229,7 +251,7 @@
       camps: CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; })
     };
   }
-  function fix(w) { if (!w.traits) w.traits = rollTraits(); if (!w.camps) w.camps = CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; }); return w; }
+  function fix(w) { if (!w.traits) w.traits = rollTraits('random'); if (!w.growth) w.growth = 'normal'; if (!w.strength) w.strength = 'random'; if (!w.camps) w.camps = CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; }); return w; }
   function campOpen(w, k) { return w.camps[k].until <= w.turn; }
   // 駐紮的城就在旁邊，或只隔一條路，都可以出兵討伐
   function campNear(w, k) { var l = CAMPS[k][5]; return l.indexOf(w.at) >= 0 || ADJ[w.at].some(function (j) { return w.owner[j] === 'player' && l.indexOf(j) >= 0; }); }
@@ -239,7 +261,7 @@
     fix(w);
     var c = CAMPS[k], kind = CAMP_KINDS[c[4]], tier = campTier(k), own = owned(w), rng = seeded(k * 7919 + w.turn * 131 + 5);
     var boss = w.camps[k].boss && officer(w.camps[k].boss);
-    var lv = Math.max(0, enemyLv(tier, own, w.turn, false) + Math.round(BAL.camp)) + (boss ? 2 : 0);
+    var lv = Math.max(0, enemyLv(tier, own, grownTurn(w), false) + Math.round(BAL.camp)) + (boss ? 2 : 0);
     var count = Math.min(9, 3 + tier + Math.floor(own / 7) + (boss ? 1 : 0)), units = [];
     for (var i = 0; i < count; i++) units.push(kind.units[i < kind.units.length ? i : (rng() * kind.units.length) | 0]);
     var base = (46 + tier * 7 + own * 0.6) * statMul(tier, own, false), st = function (d) { return Math.round(Math.min(95, base + d + (rng() - 0.5) * 16)); };
@@ -287,8 +309,9 @@
     var isRuler = o[0] === fac.officers[0][0], named = !!(isRuler || n[7] || SIG[o[0]]);
     var trait = defend ? null : cityTrait(w, i), T = trait ? TRAITS[trait] : null;
     fix(w);
-    var lv = Math.max(0, enemyLv(tier, own, w.turn, false) + (T ? T.lv : 0));
-    var count = Math.max(3, Math.min(12, 3 + tier + Math.floor(own / 4) + Math.floor(w.turn / 24) + (T ? T.extra : 0)));
+    var gt = grownTurn(w);
+    var lv = Math.max(0, enemyLv(tier, own, gt, false) + (T ? T.lv : 0));
+    var count = Math.max(3, Math.min(12, 3 + tier + Math.floor(own / 4) + Math.floor(gt / 24) + (T ? T.extra : 0)));
     var rng = seeded(i * 7919 + w.turn * 131 + (defend ? 17 : 0)), units = [];
     var kinds = (fac.kinds || ['spear']).concat(['spear', 'archer', 'cavalry']);
     for (var k = 0; k < count; k++) units.push(k < 2 ? 'spear' : kinds[(rng() * kinds.length) | 0]);
@@ -296,7 +319,7 @@
     return {
       title: defend ? n[1] + '保衛戰' : n[1] + (n[6] === 'p' ? '攻關戰' : '攻城戰'),
       general: scaleGen(o, statMul(tier, own, named)),
-      units: units, named: named, turn: w.turn, defend: !!defend, trait: trait,
+      units: units, named: named, turn: w.turn, gturn: gt, defend: !!defend, trait: trait,
       // 攻城：守方的箭塔 (城越大越多，關隘、首都再多一座)；保衛戰是我軍的城，箭塔數 = 1 + 城防等級
       siege: defend ? { side: 0, towers: 1 + ((w.forts || {})[i] || 0) }
                     : { side: 1, towers: Math.min(4, (tier <= 1 ? 1 : tier <= 3 ? 2 : 3) + (n[6] === 'c' ? 0 : 1)) },
@@ -325,7 +348,7 @@
     try {
       st.units.forEach(function (kind, k) {
         var base = S.baseType(kind), cls = CLS_OF[kind][(rng() * CLS_OF[kind].length) | 0];
-        var T = st.trait ? TRAITS[st.trait] : null, qt = Math.max(0, tier + (T ? T.q : 0) + (st.turn || 0) * BAL.qTurn);
+        var T = st.trait ? TRAITS[st.trait] : null, qt = Math.max(0, tier + (T ? T.q : 0) + (st.gturn != null ? st.gturn : st.turn || 0) * BAL.qTurn);
         var r = rng(), q = r < 0.04 + 0.05 * qt ? 'rare' : r < 0.3 + 0.08 * qt ? 'magic' : 'normal';
         var lv = Math.max(0, (levels && (levels[kind] != null ? levels[kind] : levels[base])) || 0);
         var sol = S.makeSoldier({ cls: cls, q: q, ilvl: ilvl, lv: lv });
@@ -790,6 +813,7 @@
     SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     officers: officers, officerPreset: officerPreset, army: army, TRAITS: TRAITS, cityTrait: cityTrait,
+    STRENGTH: STRENGTH, GROWTH: GROWTH, GROWTH_KEYS: GROWTH_KEYS,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
     monthText: monthText, draw: draw, at: at,
     node: function (i) { var n = NODES[i]; return { id: n[0], name: n[1], tier: n[4], kind: n[6], x: px(n[2]), y: py(n[3]) }; }

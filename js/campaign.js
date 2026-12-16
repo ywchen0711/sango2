@@ -142,6 +142,15 @@
         }).join('') + '</select>';
       }).join('') + '</div>' +
       S.t('<p class="hint">槍兵 剋 騎兵 · 騎兵 剋 弓兵 · 弓兵 剋 槍兵</p>') +
+      '<h3>天下設定</h3><div class="cr-world">' +
+        '<label>城的強弱 <select id="cr-strength"><option value="history">依照史實（董卓、袁紹最強，黃巾與小諸侯較弱）</option>' +
+          '<option value="random">隨機（每座城的強弱都是亂數）</option></select></label>' +
+        '<label>敵人成長速度 <select id="cr-growth">' + S.World.GROWTH_KEYS.map(function (k) {
+          return '<option value="' + k + '"' + (k === 'normal' ? ' selected' : '') + '>' + S.World.GROWTH[k].name + '（×' + S.World.GROWTH[k].m + '）</option>';
+        }).join('') + '</select></label>' +
+        '<small class="muted">每個月敵人的等級、隊數、武將品質都會成長；遊戲中也能在天下地圖下方調整</small>' +
+      '</div>' +
+      '<p class="muted small">存檔欄位：第 ' + (S.store.slot() + 1) + ' 欄　<button id="cr-slots">💾 存檔欄位</button></p>' +
       S.t('<div class="cr-row"><button id="cr-random">🎲 隨機分配</button>') +
       S.t('<button id="cr-ok" class="primary">確定，開始征戰</button></div>') +
       '<p class="msg" id="cr-msg"></p>';
@@ -166,6 +175,7 @@
       stats[k] = Math.max(cr.MIN, Math.min(cr.MAX, stats[k] + d));
       refresh();
     };
+    document.getElementById('cr-slots').addEventListener('click', showSlots);
     document.getElementById('cr-random').addEventListener('click', function () {
       S.STAT_KEYS.forEach(function (k) { stats[k] = cr.MIN; });
       while (left() > 0) {
@@ -199,7 +209,7 @@
         cleared: 0,
         clearedBy: { normal: 0, nightmare: 0, hell: 0 },
         difficulty: 'normal',
-        world: S.World.create('normal'), unified: {},
+        world: S.World.create('normal', { strength: document.getElementById('cr-strength').value, growth: document.getElementById('cr-growth').value }), unified: {},
         stats: { wins: 0, losses: 0 },
         settings: S.game.getSettings()
       };
@@ -431,7 +441,7 @@
   // ---- 鄰近敵城的武將情報：和我軍任一座城相鄰的敵城 (同一個月內快取，不用每次重算戰場) ----
   var intelCache = { key: '', list: [] };
   function neighborIntel() {
-    var w = world(), key = w.turn + '|' + w.at + '|' + w.owner.join(',') + '|' + JSON.stringify(w.breach || 0);
+    var w = world(), key = w.turn + '|' + w.growth + '|' + w.at + '|' + w.owner.join(',') + '|' + JSON.stringify(w.breach || 0);
     if (intelCache.key === key) return intelCache.list;
     var seen = {}, list = [];
     w.owner.forEach(function (o, j) {
@@ -610,19 +620,46 @@
       return '<span class="aff-' + a.group + '">' + (a.group === 'unique' ? '' : S.t('【') + S.AFFIX_GROUPS[a.group] + S.t('】') + a.name + S.t('：')) + a.line + '</span>';
     }).join('');
   }
+  // ---- 武將離隊：單人 (卡片上的按鈕) 或批次勾選；退回 3 成身價，身上的裝備放回倉庫 ----
+  var dismissMode = false, dismissSel = {};
+  function refundOf(sol) { return Math.floor(S.soldierPrice(sol) * 0.3); }
+  function dismissSoldiers(list) {
+    list = list.filter(Boolean);
+    if (!list.length || list.length >= profile.soldiers.length) return false;   // 至少留一位
+    var gold = 0;
+    list.forEach(function (sd) {
+      S.SOLDIER_EQUIP_KEYS.forEach(function (k) { if (sd.equip[k]) profile.items.push(sd.equip[k]); });
+      profile.soldiers.splice(profile.soldiers.indexOf(sd), 1);
+      gold += refundOf(sd);
+    });
+    if (!activeCount()) profile.soldiers[0].active = true;
+    profile.gold += gold;
+    pickedId = null;
+    campMsg = (list.length === 1 ? S.soldierFullName(list[0]) : list.length + ' 位武將') + ' 離隊了，退回 ' + gold + ' 金（身上的裝備放回倉庫）';
+    sfx('coin');
+    save();
+    return true;
+  }
   function renderBarracks() {
     var picked = pickedId && findSoldier(pickedId);
-    return S.t('<div class="box wide"><h3>營舍 ') + '<button data-bestgear="1" class="best-gear" title="主將和出戰的士兵各自換上最好的裝備">⚡ 最佳裝備</button>' + S.t(' <small>出戰 ') + activeCount() + ' / ' + C.MAX_UNITS + S.t('・共 ') + profile.soldiers.length + ' / ' + BARRACKS + S.t(' 人</small></h3>') +
+    var selList = profile.soldiers.filter(function (x) { return dismissSel[x.id]; });
+    return S.t('<div class="box wide"><h3>營舍 ') + '<button data-bestgear="1" class="best-gear" title="主將和出戰的士兵各自換上最好的裝備">⚡ 最佳裝備</button>' +
+      ' <button data-dismissmode="1" class="' + (dismissMode ? 'on' : '') + '" title="勾選多位武將一起離隊">' + (dismissMode ? '✕ 取消批次離隊' : '👋 批次離隊') + '</button>' +
+      S.t(' <small>出戰 ') + activeCount() + ' / ' + C.MAX_UNITS + S.t('・共 ') + profile.soldiers.length + ' / ' + BARRACKS + S.t(' 人</small></h3>') +
+      (dismissMode ? '<div class="dismiss-bar">點卡片勾選要離隊的武將：已選 <b>' + selList.length + '</b> 位，退回 ' + selList.reduce(function (a, x) { return a + refundOf(x); }, 0) + ' 金　' +
+        '<button class="danger" data-dismissgo="1"' + (selList.length && selList.length < profile.soldiers.length ? '' : ' disabled') + '>讓選取的武將離隊</button></div>' : '') +
       (canSpend().length ? '<p class="sp-note">✨ 分頁上的數字 = 有技能點可以分配的士兵人數：' + canSpend().map(function (x) { return esc(S.soldierFullName(x)) + '（' + x.sp + ' 點）'; }).join('、') + '。點選士兵，在「技能」按 ▲ 分配</p>' : '') +
       '<div class="cards">' + profile.soldiers.map(function (sol) {
         var st = S.soldierStats(sol);
-        return '<div class="card' + (sol.active ? ' active' : '') + (picked === sol ? ' picked' : '') + ' q-' + sol.q + '-border" data-pick="' + sol.id + '">' +
+        return '<div class="card' + (sol.active ? ' active' : '') + (picked === sol && !dismissMode ? ' picked' : '') + (dismissMode && dismissSel[sol.id] ? ' dsel' : '') + ' q-' + sol.q + '-border" data-pick="' + sol.id + '">' +
+          (dismissMode ? '<span class="dcheck">' + (dismissSel[sol.id] ? '☑' : '☐') + '</span>' : '') +
           soldierLabel(sol) +
           '<span class="cmeta">' + className(sol) + S.t('　Lv') + sol.lv + (sol.sp ? S.t('　<b class="sp">技能點 ') + sol.sp + '</b>' : '') + '</span>' +
           S.t('<span class="cstat">兵 ') + st.hp + S.t('　攻 ') + st.atk + S.t('　防 ') + st.def + S.t('　智 ') + st.int + '</span>' +
           '<span class="cskill">' + soldierSkillsText(sol) + '</span>' +
           '<button data-active="' + sol.id + '" class="' + (sol.active ? 'on' : '') + '"' +
             (!sol.active && activeCount() >= C.MAX_UNITS ? S.t(' disabled title="出戰已滿 9 隊"') : '') + '>' + (sol.active ? S.t('出戰中') : S.t('休息中')) + '</button>' +
+          (dismissMode ? '' : ' <button data-dismiss="' + sol.id + '" class="tiny danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + ' title="讓這位武將離隊，退回 ' + refundOf(sol) + ' 金">離隊</button>') +
           '</div>';
       }).join('') + '</div>' +
       (picked ? renderSoldierDetail(picked) : S.t('<p class="hint">點選士兵查看技能、升級與裝備</p>')) +
@@ -638,7 +675,7 @@
         S.t('　Lv') + sol.lv + '</span>' +
         '<button data-solv="' + sol.id + '"' + (maxLv || profile.exp < cost ? ' disabled' : '') + '>' +
           (maxLv ? S.t('已達上限') : 'Lv▲<small>' + cost + S.t(' 經驗</small>')) + '</button>' +
-        '<button data-dismiss="' + sol.id + '" class="danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + S.t('>解僱</button></div>') +
+        '<button data-dismiss="' + sol.id + '" class="danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + '>離隊</button></div>' +
       S.t('<div class="sstats">兵力 ') + st.hp + S.t('　MP ') + st.mp + S.t('　攻擊 ') + st.atk + S.t('　防禦 ') + st.def + S.t('　智力 ') + st.int + S.t('　精神 ') + st.spr +
         (st.ranged ? S.t('　射程 ') + st.range : '') +
         (Object.keys(st.procs).some(function (k) { return st.procs[k]; }) ? S.t('　<span class="aff-infix">') + S.statLines(st.procs).join(S.t('、')) + '</span>' : '') + '</div>' +
@@ -707,7 +744,7 @@
       }).join('') + '<button data-detail="1" class="detail-btn" title="主將、每位士兵與裝備的完整說明">📋 部隊詳情</button>' +
         (profile.world ? '<button data-intel="1" title="和我軍領地相鄰的敵城守將、兵力與能力">🔍 鄰近武將</button>' : '') + '</nav>' +
       '<div class="camp-page">' + renderTab() + '</div>' +
-      S.t('<div class="camp-foot"><button id="btn-reset" class="danger">重新建立武將</button></div>');
+      '<div class="camp-foot"><button data-slots="1">💾 存檔欄位（目前第 ' + (S.store.slot() + 1) + ' 欄）</button> ' + S.t('<button id="btn-reset" class="danger">重新建立武將</button></div>');
 
     document.body.classList.add('wide');   // 每個分頁都用同樣的寬度，切換時不會忽大忽小
     if (campTab === 'go') startMap();
@@ -770,7 +807,7 @@
       if (!diffUnlocked(d.diff) || d.diff === diffKey()) return;
       if (!window.confirm('換成' + S.DIFFICULTIES[d.diff].name + '難度會重新開始一個新的天下（武將、士兵、裝備都保留），確定嗎？')) return;
       profile.difficulty = d.diff;
-      profile.world = S.World.create(d.diff); updateCap(); mapUI.sel = -1;
+      profile.world = S.World.create(d.diff, worldOpts()); updateCap(); mapUI.sel = -1;
       restock();
       campMsg = S.t('切換到') + D().name + S.t('難度：敵軍 +') + D().lv + S.t(' 級，掉落的物品等級 +') + D().ilvl + S.t('，獎勵 ×') + D().reward;
       save();
@@ -842,16 +879,16 @@
     } else if (d.dismiss) {
       var sd = findSoldier(d.dismiss);
       if (!sd || profile.soldiers.length <= 1) return;
-      var refund = Math.floor(S.soldierPrice(sd) * 0.3);
-      if (!window.confirm(S.t('解僱 ') + S.soldierFullName(sd) + S.t('？退回 ') + refund + S.t(' 金，身上的裝備會放回倉庫'))) return;
-      S.SOLDIER_EQUIP_KEYS.forEach(function (k) { if (sd.equip[k]) profile.items.push(sd.equip[k]); });
-      profile.soldiers.splice(profile.soldiers.indexOf(sd), 1);
-      if (!activeCount()) profile.soldiers[0].active = true;
-      profile.gold += refund;
-      pickedId = null;
-      campMsg = S.t('解僱了 ') + S.soldierFullName(sd) + S.t('，退回 ') + refund + S.t(' 金');
-      sfx('coin');
-      save();
+      if (!window.confirm('讓 ' + S.soldierFullName(sd) + ' 離隊？退回 ' + refundOf(sd) + ' 金，身上的裝備會放回倉庫')) return;
+      dismissSoldiers([sd]);
+    } else if (d.dismissmode) {
+      dismissMode = !dismissMode; dismissSel = {}; sfx('click');
+    } else if (d.dismissgo) {
+      var dl3 = profile.soldiers.filter(function (x) { return dismissSel[x.id]; });
+      if (!window.confirm('讓這 ' + dl3.length + ' 位武將離隊？' + dl3.map(function (x) { return S.soldierFullName(x); }).join('、') + '\n身上的裝備會放回倉庫。')) return;
+      if (dismissSoldiers(dl3)) { dismissMode = false; dismissSel = {}; }
+    } else if (d.pick && dismissMode && campTab === 'barracks') {
+      if (dismissSel[d.pick]) delete dismissSel[d.pick]; else dismissSel[d.pick] = true;
     } else if (d.pick) {
       pickedId = pickedId === d.pick ? null : d.pick;
     } else if (d.up) {
@@ -907,6 +944,14 @@
     } else if (d.detail) {
       showDetail();
       return;
+    } else if (d.slots) {
+      sfx('click'); showSlots();
+      return;
+    } else if (d.growth) {
+      var gw = world(); if (gw.growth === d.growth) return;
+      gw.growth = d.growth;
+      campMsg = '敵人成長速度改為「' + W.GROWTH[d.growth].name + '」（×' + W.GROWTH[d.growth].m + '）';
+      save();
     } else if (d.intel) {
       sfx('click'); showIntel();
       return;
@@ -967,6 +1012,51 @@
   // ======================= 天下大地圖 =======================
   var W = S.World, mapUI = { sel: -1, march: null, name: '' }, mapRAF = 0;
   function world() { return profile.world; }
+  function worldOpts() { var w = profile.world || {}; return { strength: w.strength, growth: w.growth }; }
+
+  // ======================= 存檔欄位 (5 欄) =======================
+  function slotSummary(p) {
+    var w = p.world || {}, own = w.owner ? w.owner.filter(function (o) { return o === 'player'; }).length : 0;
+    return '<b>' + esc(p.general.name) + '</b>　' + (S.DIFFICULTIES[p.difficulty || 'normal'] || S.DIFFICULTIES.normal).name + '　' +
+      (w.turn != null ? W.monthText(w.turn) : '') + '　領地 ' + own + ' 座　士兵 ' + (p.soldiers || []).length + ' 隊' +
+      '<br><small class="muted">城的強弱：' + (W.STRENGTH[w.strength] || '隨機') + '・敵人成長：' + (W.GROWTH[w.growth] || W.GROWTH.normal).name +
+      '・戰績 ' + ((p.stats || {}).wins || 0) + ' 勝 ' + ((p.stats || {}).losses || 0) + ' 敗</small>';
+  }
+  function showSlots() {
+    var old = document.getElementById('detail'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'detail'; el.className = 'detail';
+    el.innerHTML = '<div class="detail-box"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>💾 存檔欄位</h2><p class="muted">讀取中…</p></div>';
+    (view === 'create' ? createEl : campEl).parentNode.appendChild(el);
+    function render(list) {
+      var cur = S.store.slot();
+      el.querySelector('.detail-box').innerHTML = '<button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>💾 存檔欄位</h2>' +
+        '<p class="muted small">' + (S.store.isCloud() ? '已登入：5 個欄位都存在帳號裡' : '訪客：5 個欄位存在這台裝置的瀏覽器') + '</p>' +
+        list.map(function (p, n) {
+          return '<section class="dcard slot' + (n === cur ? ' cur' : '') + '"><h3>第 ' + (n + 1) + ' 欄' + (n === cur ? ' <small class="on">目前</small>' : '') + '</h3>' +
+            (p ? '<p>' + slotSummary(p) + '</p>' : '<p class="muted">（空）</p>') +
+            '<p>' + (p ? (n !== cur || !profile ? '<button class="primary" data-slotload="' + n + '">▶ 讀取</button> ' : '') +
+                         '<button class="danger" data-slotdel="' + n + '">🗑 刪除</button>'
+                       : '<button class="primary" data-slotnew="' + n + '">✚ 在這裡開新局</button>') + '</p></section>';
+        }).join('') + '</div>';
+    }
+    function refresh() { S.store.list().then(render).catch(function (err) { el.querySelector('.detail-box').innerHTML += '<p class="msg error">' + esc((err && err.message) || err) + '</p>'; }); }
+    el.addEventListener('click', function (e) {
+      if (e.target === el || e.target.closest('[data-closedetail]')) { el.remove(); return; }
+      var b = e.target.closest('button'); if (!b) return;
+      var d = b.dataset;
+      if (d.slotload != null) { el.remove(); S.store.setSlot(Number(d.slotload)); loadProfile(); }
+      else if (d.slotnew != null) { el.remove(); S.store.setSlot(Number(d.slotnew)); S.game.stop(); profile = null; renderCreate(); }
+      else if (d.slotdel != null) {
+        var n = Number(d.slotdel);
+        if (!window.confirm('確定要刪除第 ' + (n + 1) + ' 欄的存檔嗎？刪除後無法復原。')) return;
+        S.store.save(null, n).then(function () {
+          if (n === S.store.slot()) { el.remove(); S.game.stop(); profile = null; renderCreate(); return; }
+          refresh();
+        });
+      }
+    });
+    refresh();
+  }
   // 可出戰的部隊上限跟著領地成長：起兵時 5 隊，每 3 座城 +1，最多 9 隊
   function updateCap() { if (profile && profile.world) C.MAX_UNITS = Math.min(9, 5 + Math.floor(W.owned(profile.world) / 3)); }
   function facName(f) { return S.FACTIONS[f].name; }
@@ -983,6 +1073,9 @@
         var dd = S.DIFFICULTIES[k];
         return '<button class="diff' + (k === diffKey() ? ' selected' : '') + '" data-diff="' + k + '" style="--dc:' + dd.color + '">' + dd.name + '</button>';
       }).join('') + '</div>' : '') +
+      '<div class="growths">敵人成長速度：' + W.GROWTH_KEYS.map(function (k) {
+        return '<button class="tiny' + (k === w.growth ? ' on' : '') + '" data-growth="' + k + '" title="每個月敵人的等級、隊數、武將品質的成長倍率">' + W.GROWTH[k].name + ' ×' + W.GROWTH[k].m + '</button>';
+      }).join('') + '　<small class="muted">城的強弱：' + (W.STRENGTH[w.strength] || '隨機') + '</small></div>' +
       '<p class="muted small">出戰上限 ' + C.MAX_UNITS + ' 隊（領地每 3 座城 +1，最多 9 隊）・已統一：' +
         (S.DIFFICULTY_KEYS.filter(function (k) { return (profile.unified || {})[k]; }).map(function (k) { return S.DIFFICULTIES[k].name; }).join('、') || '還沒有') +
         '・目前領地 ' + own + ' 座</p>';
@@ -1390,7 +1483,7 @@
     if (ib) ib.addEventListener('click', function () { S.game.stop(); fight(innerStage(world(), st.node), false); });
     var nb = document.getElementById('btn-next');
     if (nb) nb.addEventListener('click', function () {
-      profile.difficulty = nextDiff; profile.world = S.World.create(nextDiff); updateCap(); restock(); save();
+      profile.difficulty = nextDiff; profile.world = S.World.create(nextDiff, worldOpts()); updateCap(); restock(); save();
       S.game.stop(); campTab = 'go'; mapUI.sel = -1; campMsg = '新的天下，' + D().name + '難度。再一次從涿郡起兵！'; renderCamp();
     });
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });

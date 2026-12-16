@@ -503,3 +503,11 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .ucard { background: rgba(0,0,0,0.18); border-radius: 6px; padding: 5px 9px; margin: 5px 0; font-size: 14px; line-height: 1.45; }
 .ucol.side0 .ucard { border-left: 3px solid #3a78e0; } .ucol.side1 .ucard { border-left: 3px solid #d83828; }
 .ucard.dead { opacity: 0.45; } .ucard .aff { color: #b8d0ff; }
+/* 天下設定、成長速度、存檔欄位 */
+.cr-world { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.growths { margin: 6px 0; } .growths .tiny { margin: 0 2px; } .growths .tiny.on { background: #f0d060; color: #2a1a10; font-weight: bold; }
+.dcard.slot.cur { border-left-color: #f0d848; }
+/* 武將離隊 */
+.dismiss-bar { background: rgba(200,60,40,0.18); border: 1px solid #c05040; border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
+.card.dsel { outline: 2px solid #ff6040; background: rgba(200,60,40,0.18); }
+.card .dcheck { float: right; font-size: 18px; color: #ff9070; }

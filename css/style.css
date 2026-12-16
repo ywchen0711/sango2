@@ -466,3 +466,12 @@ button.tiny { padding: 0 4px; font-size: 11px; min-height: 0; margin-left: 4px; 
 html { overflow-y: scroll; }   /* 捲軸一直保留，內容長短不同時寬度也不變 */
 .camp-msg { min-height: 1.6em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .camp-msg.empty { visibility: hidden; }
+/* 按鈕文字對比 (WCAG 4.5 以上)：白字配深一點的底色 */
+button.primary { background: linear-gradient(#3f8a2e, #2c6e20 55%, #1f5416); color: #fff; }
+button.primary:hover:not(:disabled) { background: linear-gradient(#4a9a36, #337a26 55%, #245e1a); }
+button.primary.explore { background: linear-gradient(#3e6e9e, #2c5a86 55%, #1f456a); text-shadow: 1px 0 0 #10243a, -1px 0 0 #10243a, 0 1px 0 #10243a, 0 -1px 0 #10243a; }
+button.primary.explore:hover:not(:disabled) { background: linear-gradient(#4a7cae, #336694 55%, #244e78); }
+button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); color: #fff; }
+.card button.on { background: linear-gradient(#3f8a2e, #2c6e20); border-color: #2e1a0c; color: #f0ffe0; text-shadow: none; }
+.sp-note { margin: 2px 0 6px; font-size: 13px; color: #ffe08a; }
+.camp-tabs .badge { cursor: help; }

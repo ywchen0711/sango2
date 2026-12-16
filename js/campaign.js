@@ -524,6 +524,7 @@
   function renderBarracks() {
     var picked = pickedId && findSoldier(pickedId);
     return S.t('<div class="box wide"><h3>營舍 ') + '<button data-bestgear="1" class="best-gear" title="主將和出戰的士兵各自換上最好的裝備">⚡ 最佳裝備</button>' + S.t(' <small>出戰 ') + activeCount() + ' / ' + C.MAX_UNITS + S.t('・共 ') + profile.soldiers.length + ' / ' + BARRACKS + S.t(' 人</small></h3>') +
+      (canSpend().length ? '<p class="sp-note">✨ 分頁上的數字 = 有技能點可以分配的士兵人數：' + canSpend().map(function (x) { return esc(S.soldierFullName(x)) + '（' + x.sp + ' 點）'; }).join('、') + '。點選士兵，在「技能」按 ▲ 分配</p>' : '') +
       '<div class="cards">' + profile.soldiers.map(function (sol) {
         var st = S.soldierStats(sol);
         return '<div class="card' + (sol.active ? ' active' : '') + (picked === sol ? ' picked' : '') + ' q-' + sol.q + '-border" data-pick="' + sol.id + '">' +
@@ -623,13 +624,18 @@
   }
 
   // 分頁上的提示：可以升級 / 有技能點 / 有新的人或貨
+  // 有技能點、而且還有技能沒練滿的士兵 (練滿的點數用不掉，不算)
+  function canSpend() {
+    return profile.soldiers.filter(function (sol) { return sol.sp > 0 && sol.skills.some(function (k) { return k.lv < S.SKILL_MAX; }); });
+  }
   function tabBadge(tab) {
     var g = profile.general, n = 0;
     if (tab === 'general') n = S.STAT_KEYS.some(function (k) { return g[k] < C.STAT_MAX && profile.exp >= S.statCost(g[k]); }) ? '▲' : 0;
-    if (tab === 'barracks') n = profile.soldiers.reduce(function (s, sol) { return s + (sol.sp || 0); }, 0);
+    if (tab === 'barracks') n = canSpend().length;
     if (tab === 'tavern') n = profile.recruits.length;
     if (tab === 'shop') n = profile.shop.length;
-    return n ? '<small class="badge' + (tab === 'general' || tab === 'barracks' ? ' hot' : '') + '">' + n + '</small>' : '';
+    var tip = { general: '經驗值夠了，可以提升主將能力', barracks: n + ' 位士兵有技能點可以分配', tavern: '酒館裡有 ' + n + ' 位可以招募的人', shop: '商店貨架上有 ' + n + ' 件裝備' }[tab];
+    return n ? '<small class="badge' + (tab === 'general' || tab === 'barracks' ? ' hot' : '') + '" title="' + tip + '">' + n + '</small>' : '';
   }
 
   function renderTab() {

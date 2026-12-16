@@ -63,7 +63,8 @@
     }
     if (e.side !== 1 || !this.lootFound) return;
     var rare = Math.min(0.6, 0.25 * (1 + this.mf / 100));   // 尋寶提高稀有的機率
-    var item = S.makeItem({ ilvl: this.ilvl, quality: this.rng() < rare ? 'rare' : 'magic' });
+    var q = e.brute ? (this.rng() < Math.min(0.5, 0.25 * (1 + this.mf / 100)) ? 'unique' : 'rare') : this.rng() < rare ? 'rare' : 'magic';   // 強敵必掉稀有以上
+    var item = S.makeItem({ ilvl: this.ilvl + (e.brute ? 2 : 0), quality: q });
     var info = S.itemInfo(item), color = S.QUALITIES[info.q].color;
     this.lootFound.push(item);
     this.addText(e, info.name, color, 1.6, -1.1);

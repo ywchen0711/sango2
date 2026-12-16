@@ -328,6 +328,7 @@
     f.from = fromIdx != null ? NODES[fromIdx][1] : null;
     f.dir = dirs[k];
     f.river = river; f.moat = moat; f.castle = castle;
+    f.geo = { ux: dx / dist, uy: -dy / dist, river: river, mount: g.mount, south: south };   // 探索地圖 (外圍甕城) 也照這個方向與地理
     return f;
   }
   function crosses(a, b, line) {

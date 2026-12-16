@@ -178,7 +178,18 @@
   // ======================= 產生探索地圖 =======================
   // 回傳 { areas: [{ name, theme, cols, rows, map, chests, shrines, portals }], spawns (含 area), start, startCells, boss, ilvl, ... }
   // 為了相容舊程式，cols / rows / map / chests / shrines 也指向野外 (areas[0])
-  S.makeExplore = function (stageIdx, rng, diff) {
+  // geo (天下模式)：{ ux, uy 出兵方向 (地圖座標，x 向東、y 向南), river, mount (0..1), south (0..1) }
+  //   起點在出兵的城那一側、敵將的甕城在被攻打的城那一側；河、山、森林沼澤依沿途地理
+  S.BRUTES = [
+    { type: 'tiger', animal: 'tiger', name: S.t('白額虎王') },
+    { type: 'bear', animal: 'bear', name: S.t('人立熊王') },
+    { type: 'elephant', name: S.t('蠻王巨象') },
+    { type: 'assassin', name: S.t('無影刺客') },
+    { type: 'sorcerer', name: S.t('黃巾妖道') },
+    { type: 'cavalry', name: S.t('西涼鐵騎長') },
+    { type: 'spear', name: S.t('陷陣營都伯') }
+  ];
+  S.makeExplore = function (stageIdx, rng, diff, geo) {
     rng = rng || S.random;
     var D = S.DIFFICULTIES[diff || 'normal'];
     var E = S.EXPLORE, W = E.COLS, H = E.ROWS, st = S.STAGES[stageIdx];
@@ -187,30 +198,43 @@
     var g = T.grid('.');
     var x, y, i;
 
-    var start = { x: 7, y: H - 8 };
-    var boss = { x: W - 10, y: 9 };
+    // 出兵方向：沒有 geo 時沿用舊配置 (左下 → 右上)
+    var ux = geo ? geo.ux : 1, uy = geo ? geo.uy : -0.66, ul = Math.sqrt(ux * ux + uy * uy) || 1;
+    ux /= ul; uy /= ul;
+    var reach = Math.min(Math.abs(ux) > 0.01 ? (W / 2 - 10) / Math.abs(ux) : 1e9, Math.abs(uy) > 0.01 ? (H / 2 - 10) / Math.abs(uy) : 1e9);
+    var start = { x: Math.round(W / 2 - ux * reach), y: Math.round(H / 2 - uy * reach) };
+    var boss = { x: Math.round(W / 2 + ux * reach), y: Math.round(H / 2 + uy * reach) };
+    var south = geo ? geo.south || 0 : 0.4, mount = geo ? geo.mount || 0 : 0.4;
     function nearKey(px, py, r) { return cheb(px, py, start.x, start.y) <= r || cheb(px, py, boss.x, boss.y) <= r; }
     function notKey(r) { return function (px, py) { return !nearKey(px, py, r); }; }
 
     // ---- 地貌 ----
     // 森林 (裡面偶爾有樹木擋路)
-    for (i = 0; i < 9; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 3 + rng() * 4, function () { return rng() < 0.14 ? 'T' : 'f'; }, notKey(7));
-    // 沼澤、冰原
-    for (i = 0; i < 3; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 2.5 + rng() * 3, 's', notKey(8));
-    for (i = 0; i < 2; i++) T.blob(g, ri(5, W - 6), ri(5, H / 2), 3 + rng() * 4, 'i', notKey(8));
+    // 南方森林、沼澤多；北方 (south 小) 才有冰原
+    var nForest = Math.round(5 + 10 * south), nSwamp = Math.round(1 + 5 * south), nIce = south < 0.25 ? 2 : 0;
+    for (i = 0; i < nForest; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 3 + rng() * 4, function () { return rng() < 0.14 ? 'T' : 'f'; }, notKey(7));
+    for (i = 0; i < nSwamp; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 2.5 + rng() * 3, 's', notKey(8));
+    for (i = 0; i < nIce; i++) T.blob(g, ri(5, W - 6), ri(5, H - 6), 3 + rng() * 4, 'i', notKey(8));
     // 熔岩 (第 4 關以後)
     if (stageIdx >= 3) for (i = 0; i < 2 + Math.floor(stageIdx / 4); i++) T.blob(g, ri(10, W - 11), ri(10, H - 11), 1.5 + rng() * 2.5, 'l', notKey(12));
     // 湖泊
     for (i = 0; i < 3; i++) T.blob(g, ri(15, W - 16), ri(10, H - 11), 2.5 + rng() * 3, '~', notKey(12));
-    // 河流：由上到下蜿蜒，每隔一段留淺灘
-    var rx = ri(45, W - 50), fordEvery = ri(14, 20);
-    for (y = 1; y < H - 1; y++) {
-      if (y % 3 === 0) rx = Math.max(30, Math.min(W - 30, rx + ri(-1, 1)));
-      var ford = y % fordEvery < 3;
-      for (var dx = 0; dx < 2; dx++) if (!ford) g[y][rx + dx] = '~'; else if (g[y][rx + dx] === '~') g[y][rx + dx] = '.';
+    // 河流 (兩城之間隔著大河時)：橫在出兵路線中間、和路線垂直，蜿蜒，每隔一段有淺灘
+    if (!geo || geo.river) {
+      var px = -uy, py = ux, off = ri(-6, 6), fordEvery = ri(16, 22);
+      for (var t = -220; t <= 220; t++) {
+        if (t % 3 === 0) off = Math.max(-14, Math.min(14, off + ri(-1, 1)));
+        var fx = Math.round(W / 2 + px * t + ux * off), fy = Math.round(H / 2 + py * t + uy * off);
+        var ford = ((t % fordEvery) + fordEvery) % fordEvery < 4;
+        [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (d) {
+          var xx = fx + d[0], yy = fy + d[1];
+          if (xx <= 0 || yy <= 0 || xx >= W - 1 || yy >= H - 1) return;
+          g[yy][xx] = ford ? '=' : '~';
+        });
+      }
     }
-    // 岩石群
-    var blobs = Math.round(W * H / 300);
+    // 岩石群 (山地多)
+    var blobs = Math.round(W * H / 300 * (0.6 + 1.2 * mount));
     for (i = 0; i < blobs; i++) T.blob(g, ri(2, W - 3), ri(2, H - 3), 1 + rng() * 2.4, '#', notKey(6));
     // 城寨廢墟：矩形城牆，每面牆留缺口
     for (i = 0; i < 6; i++) {
@@ -228,17 +252,32 @@
     var mx = ri(25, W - mzW - 25), my = ri(20, H - mzH - 20);
     var mazeEnds = T.maze(g, mx, my, mzCw, mzCh, mzCell);
     g[my + 1][mx] = g[my + 2][mx] = '.';   // 入口 (左上)
-    // 敵將據點：圍牆 + 正面缺口；起點與據點周圍清空
+    // 敵將據點 = 外圍甕城：一圈城牆，城門朝著我軍來的方向；起點與甕城周圍清空
     for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) if (nearKey(x, y, 5) && g[y][x] !== '#') g[y][x] = '.';
-    for (x = boss.x - 5; x <= boss.x + 5; x++) g[boss.y + 5][x] = Math.abs(x - boss.x) > 1 ? '#' : '.';
-    for (y = boss.y - 5; y <= boss.y + 5; y++) if (y > 0) g[y][boss.x - 6] = Math.abs(y - boss.y) > 1 ? '#' : '.';
-    for (y = boss.y - 4; y <= boss.y + 4; y++) for (x = boss.x - 5; x <= boss.x + 5; x++) if (y > 0 && x < W - 1) g[y][x] = '.';
+    var gvx = start.x - boss.x, gvy = start.y - boss.y, gateX = Math.abs(gvx) * 1.5 >= Math.abs(gvy);   // 城門開在哪一面
+    for (y = boss.y - 9; y <= boss.y + 9; y++) for (x = boss.x - 9; x <= boss.x + 9; x++) {
+      if (x <= 0 || y <= 0 || x >= W - 1 || y >= H - 1) continue;
+      var r = cheb(x, y, boss.x, boss.y);
+      if (r <= 5) g[y][x] = '.';
+      else if (r === 6) {
+        var onGate = gateX ? (Math.sign(x - boss.x) === Math.sign(gvx) && Math.abs(x - boss.x) === 6 && Math.abs(y - boss.y) <= 1)
+                           : (Math.sign(y - boss.y) === Math.sign(gvy) && Math.abs(y - boss.y) === 6 && Math.abs(x - boss.x) <= 1);
+        g[y][x] = onGate ? '.' : 'W';
+      } else if (r <= 9 && (gateX ? Math.sign(x - boss.x) === Math.sign(gvx) && Math.abs(y - boss.y) <= 2 : Math.sign(y - boss.y) === Math.sign(gvy) && Math.abs(x - boss.x) <= 2)) g[y][x] = '.';   // 城門前的空地
+    }
 
     // ---- 連通：走不到敵將就挖路；走不到的空地填成岩石 ----
     var dist = T.bfs(g, start.x, start.y);
-    if (dist[boss.y * W + boss.x] < 0) {
-      for (x = start.x; x <= boss.x; x++) for (var k = -1; k <= 1; k++) g[start.y + k][x] = '.';
-      for (y = boss.y; y <= start.y; y++) for (k = -1; k <= 1; k++) g[y][boss.x + k] = '.';
+    if (dist[boss.y * W + boss.x] < 0) {               // 走不到：從起點挖一條路到甕城門口
+      var gate = gateX ? { x: boss.x + Math.sign(gvx) * 8, y: boss.y } : { x: boss.x, y: boss.y + Math.sign(gvy) * 8 };
+      var steps = Math.max(Math.abs(gate.x - start.x), Math.abs(gate.y - start.y));
+      for (var sI = 0; sI <= steps; sI++) {
+        var lx = Math.round(start.x + (gate.x - start.x) * sI / steps), ly = Math.round(start.y + (gate.y - start.y) * sI / steps);
+        for (var k = -1; k <= 1; k++) for (var k2 = -1; k2 <= 1; k2++) {
+          var cx2 = lx + k, cy2 = ly + k2;
+          if (cx2 > 0 && cy2 > 0 && cx2 < W - 1 && cy2 < H - 1 && g[cy2][cx2] !== 'W') g[cy2][cx2] = g[cy2][cx2] === '~' ? '=' : '.';
+        }
+      }
       dist = T.bfs(g, start.x, start.y);
     }
     for (y = 1; y < H - 1; y++) for (x = 1; x < W - 1; x++) if (!S.TERRAIN[g[y][x]].wall && dist[y * W + x] < 0) g[y][x] = '#';
@@ -287,6 +326,21 @@
         });
       }
     });
+
+    // 強敵：落單的超強敵人，守在出兵路線附近 (直線過去會撞上)；只有靠得很近才會出手、也不會追遠，可以繞路避開
+    var brutes = [], nBrute = Math.min(4, 2 + Math.floor(stageIdx / 4));
+    for (i = 0; i < nBrute * 6 && brutes.length < nBrute; i++) {
+      var f0 = 0.22 + 0.56 * (brutes.length + rng()) / nBrute, side = (rng() < 0.5 ? -1 : 1) * (4 + rng() * 8);   // 在路線旁 4~12 格：擋路但留得出繞道的空間
+      var bx = Math.round(start.x + (boss.x - start.x) * f0 - uy * side), by = Math.round(start.y + (boss.y - start.y) * f0 + ux * side);
+      if (bx <= 1 || by <= 1 || bx >= W - 2 || by >= H - 2 || !P.okCell(bx, by)) continue;
+      if (cheb(bx, by, start.x, start.y) < 22 || cheb(bx, by, boss.x, boss.y) < 14) continue;
+      if (brutes.some(function (b) { return cheb(b.x, b.y, bx, by) < 14; })) continue;
+      var def2 = S.BRUTES[Math.floor(rng() * S.BRUTES.length)];
+      P.take(bx, by);
+      brutes.push({ x: bx, y: by });
+      spawns.push({ type: def2.type, animal: def2.animal || null, lv: lvBase + 6, x: bx, y: by, camp: campSeq++, area: 0,
+                    brute: def2.name, elite: S.rollEliteAffixes(rng) });
+    }
 
     // 寶箱：遠離起點，前 LOOT_CHESTS 個是裝備箱；迷宮最深處放一個稀有寶箱
     var chests = [];

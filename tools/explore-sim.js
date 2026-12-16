@@ -59,7 +59,7 @@ function bot(b) {
   if (g.hp < g.maxHp * 0.8) return;
   let best = null, bestD = Infinity;
   b.alive(1).forEach(e => {
-    if (e.passive) return;   // 鹿會逃跑，不去追
+    if (e.passive || (e.brute && !e.awake)) return;   // 鹿會逃跑，不去追；沉睡的強敵繞開
     const d = Math.max(Math.abs(e.x - g.x), Math.abs(e.y - g.y)) + (e.camp === 0 ? 1000 : 0);
     if (d < bestD) { bestD = d; best = e; }
   });

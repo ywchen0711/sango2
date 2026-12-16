@@ -1101,6 +1101,7 @@
     var name = sur[(rng() * sur.length) | 0] + ['忠', '勇', '威', '武', '烈', '剛', '猛', '毅'][(rng() * 8) | 0];
     var o = Object.assign({}, st, {
       title: W.node(st.node).name + '外圍戰', outer: true, drops: null, boss: null, field: null, siege: null,
+      geo: st.field && st.field.geo, from: st.field && st.field.from, dir: st.field && st.field.dir,
       general: Object.assign({}, g, { name: name, hp: Math.round(g.hp * 0.85), war: Math.round(g.war * 0.85), int: Math.round(g.int * 0.85), lead: Math.round(g.lead * 0.85) }),
       gold: Math.round(st.gold * 0.5), exp: Math.round(st.exp * 0.5)
     });
@@ -1119,7 +1120,7 @@
     cur = st; exploring = !!explore;
     stageIdx = st.scale; S.STAGES[stageIdx] = st;      // 戰鬥引擎與探索地圖用關卡序號決定規模
     S.game.setup([playerArmy(), enemyArmy(st)], [playerLevels(), S.stageLevels(st, diffKey())],
-                 explore ? S.makeExplore(stageIdx, null, diffKey()) : null, battleOpts(stageIdx));
+                 explore ? S.makeExplore(stageIdx, null, diffKey(), st.geo) : null, battleOpts(stageIdx));
     S.game.setCaption(explore ? null : { title: st.title, sub: 'vs ' + st.general.name });
     startBattle();
   }

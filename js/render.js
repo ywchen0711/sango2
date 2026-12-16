@@ -8,7 +8,7 @@
   var PANEL_BG = '#5e3e22';
   var BAR_COLORS = ['#58a8f8', '#f86838'];
   // 小地圖的地貌顏色
-  var MINI_COLORS = { '.': [124, 140, 68], '#': [176, 162, 136], '~': [66, 130, 176], 'T': [78, 122, 46], 'f': [94, 122, 54],
+  var MINI_COLORS = { 'W': [226, 210, 176], '=': [138, 184, 208], '.': [124, 140, 68], '#': [176, 162, 136], '~': [66, 130, 176], 'T': [78, 122, 46], 'f': [94, 122, 54],
                       's': [90, 112, 80], 'i': [232, 238, 242], 'l': [224, 96, 32] };
 
   function Renderer(canvas) {
@@ -172,6 +172,14 @@
           if (bottom) { g.fillStyle = cave ? '#14100c' : '#6e665a'; g.fillRect(px, py + T - 4, T, 4); }
           if (at(x - 1, y) !== '#') { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(px, py, 2, T); }
           if (bottom && y + 1 < rows) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(px, py + T, T, 3); }
+        } else if (ch === 'W') {               // 城牆 (探索地圖的甕城)
+          g.fillStyle = '#b4a07e'; g.fillRect(px, py, T, T);
+          g.fillStyle = '#e2d2b0'; g.fillRect(px + 1, py + 1, 7, 7); g.fillRect(px + 9, py + 1, 6, 7); g.fillRect(px + 1, py + 9, 3, 6); g.fillRect(px + 5, py + 9, 7, 6); g.fillRect(px + 13, py + 9, 2, 6);
+          g.fillStyle = '#2e1e12';
+          if (at(x - 1, y) !== 'W') g.fillRect(px, py, 2, T);
+          if (at(x + 1, y) !== 'W') g.fillRect(px + T - 2, py, 2, T);
+          if (at(x, y - 1) !== 'W') g.fillRect(px, py, T, 2);
+          if (at(x, y + 1) !== 'W') { g.fillRect(px, py + T - 2, T, 2); if (y + 1 < rows) { g.fillStyle = 'rgba(46,30,18,0.32)'; g.fillRect(px, py + T, T, 4); } }
         } else if (ch === 'T') {
           g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(px + 8, py + 14, 6, 2, 0, 0, Math.PI * 2); g.fill();
           g.fillStyle = '#6a4a2a'; g.fillRect(px + 7, py + 9, 3, 6);
@@ -660,8 +668,8 @@
       g.fillRect(x + 3, y + 14, 10, 1);
     }
     if (u.elite && !u.dead) {     // 精英：腳下閃動的紫色光環
-      g.fillStyle = 'rgba(200,110,255,' + (0.35 + 0.2 * Math.sin(time * 5)) + ')';
-      g.beginPath(); g.ellipse(x + 8, y + 14, 9, 3.5, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = (u.brute ? 'rgba(255,120,40,' : 'rgba(200,110,255,') + (0.35 + 0.2 * Math.sin(time * 5)) + ')';   // 強敵是橘色光環
+      g.beginPath(); g.ellipse(x + 8, y + 14, u.brute ? 11 : 9, u.brute ? 4.5 : 3.5, 0, 0, Math.PI * 2); g.fill();
     }
     var set = this.sprites[u.side][u.type];
     var img = (u.flashT > 0 || u.dead) ? set.flash[frame] : set.frames[frame];
@@ -687,7 +695,8 @@
       g.fillRect(x + 2, y + 16.5, 12 * u.mp / u.maxMp, 1);
     }
     this.drawStatus(u, x, y, time);
-    if (u.elite) this.text(u.name, x + 8, y - 4, 4.5, '#e0a0ff', 'center', '#000');
+    if (u.brute) this.text(u.name, x + 8, y - 5, 5.5, '#ff9a48', 'center', '#000');
+    else if (u.elite) this.text(u.name, x + 8, y - 4, 4.5, '#e0a0ff', 'center', '#000');
     if (u.wanderer) this.text(S.t('流浪武者 ') + S.soldierFullName(u.wanderer), x + 8, y - 4, 4.5, (S.QUALITIES[u.wanderer.q] || { color: '#ff9040' }).color, 'center', '#000');
     if (u.id === this.highlightId) {
       g.strokeStyle = '#f8f040';

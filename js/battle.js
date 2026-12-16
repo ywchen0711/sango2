@@ -223,6 +223,14 @@
       u.awake = false;
       u.engaged = true;
       if (sp.elite) self.makeElite(u, sp.elite);
+      if (sp.brute) {             // 強敵：兵力 ×3、攻擊 ×1.6、防禦 ×1.3；靠很近才出手、不追遠
+        var m = sp.animal ? 1 : 1 + 6 * S.LEVEL.BONUS * 0.5;   // 動物的 preset 已經含等級
+        u.maxHp = u.hp = Math.round(u.maxHp * (sp.animal ? 2.2 : 3) * m);
+        u.atk = Math.round(u.atk * (sp.animal ? 1.15 : 1.6) * m); u.def = Math.round(u.def * 1.3 * m);
+        u.int = Math.round(u.int * 1.4 * m); u.spr = Math.round(u.spr * 1.3 * m);
+        u.brute = true; u.name = '★' + sp.brute;
+        u.aggro = 3; u.leash = 8; u.chase = 6;
+      }
     });
     this.areas.forEach(function (a) {
       a.shrines = (a.src.shrines || []).map(function (sh) { return { x: sh.x, y: sh.y, type: sh.type, used: false }; });
@@ -390,11 +398,16 @@
     if (u.side === 1) {
       if (u.passive) return this.fleeThink(u);
       if (!u.awake) {
+        if (u.brute && !u.warned && this.unitsNear(0, u.x, u.y, 10).length) {   // 第一次靠近強敵：提醒可以繞路
+          u.warned = true;
+          this.notify(S.t('前方有強敵 ') + u.name + S.t('！實力遠超一般敵人，可以繞路避開（打倒必掉稀有以上的裝備）'), '#ff9040');
+          this.addText(u, S.t('強敵'), '#ff9040', 1.6, -0.9);
+        }
         if (this.unitsNear(0, u.x, u.y, u.aggro || E.AGGRO).length) this.wakeCamp(u.camp);
         else { u.thinkCd = 0.4 + this.rng() * 0.3; return null; }
       }
-      var far = cheb(u.x, u.y, u.homeX, u.homeY) > E.LEASH;
-      var foes = far ? [] : this.unitsNear(0, u.x, u.y, E.CHASE);
+      var far = cheb(u.x, u.y, u.homeX, u.homeY) > (u.leash || E.LEASH);
+      var foes = far ? [] : this.unitsNear(0, u.x, u.y, u.chase || E.CHASE);
       if (foes.length) return foes;
       // 附近沒有我軍：回營，到家後恢復沉睡並回滿兵力
       if (u.x === u.homeX && u.y === u.homeY) { u.awake = false; u.hp = u.maxHp; u.target = null; u.thinkCd = 0.5; return null; }
@@ -407,6 +420,7 @@
     // 主將：畫面上看得到 (不在迷霧裡) 的敵人都會主動去打；士兵只迎擊附近的
     var near = u.isGeneral ? this.unitsNear(1, u.x, u.y, E.GENERAL_ENGAGE).filter(function (e) { return this.isVisible(e.x, e.y); }, this)
                            : this.unitsNear(1, u.x, u.y, E.ENGAGE);
+    near = near.filter(function (e) { return !e.brute || e.awake; });   // 沉睡的強敵不主動去惹 (要打就右鍵集火或點它)
     var f = this.focus[0];        // 集火目標：稍遠也會去打
     if (f && !f.dead && !u.isGeneral && cheb(f.x, f.y, u.x, u.y) <= E.CHASE && near.indexOf(f) < 0) near.push(f);
     if (u.order) return this.alive(1);

@@ -54,7 +54,7 @@
     renderer.manual = null;
     battle = S.currentBattle = new S.Battle(armies, { control: [true, false], autoTactics: [chkAutoTac.checked, false],
                                                       levels: levels, explore: explore,
-                                                      eliteChance: extra.eliteChance, ilvl: extra.ilvl, mf: extra.mf, siege: extra.siege, field: extra.field,
+                                                      eliteChance: extra.eliteChance, ilvl: extra.ilvl, mf: extra.mf, df: extra.df, siege: extra.siege, field: extra.field,
                                                       holdArchers: [chkHold.checked, false] });   // S.currentBattle：方便在主控台除錯
     lblHold.hidden = !(battle.inside && battle.insideSide === humanSide);   // 只有我方守城時才顯示
     battle.setStance(humanSide, stanceKey);

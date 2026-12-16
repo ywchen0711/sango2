@@ -522,3 +522,10 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .tactics button.tac:disabled { opacity: 1 !important; background: #3a2e24 !important; border-color: #6a5a48 !important; color: #e0d4c0 !important; box-shadow: none !important; text-shadow: none !important; }
 .tactics button.tac:disabled small { color: #ffb070 !important; }
 .tactics button.tac:disabled kbd { color: #f0e4d0 !important; background: rgba(0, 0, 0, 0.35); border-color: #8a7a68 !important; }
+/* 天下地圖放大、拖曳捲動 */
+.wscroll { overflow: auto; max-height: 78vh; border-radius: 6px; cursor: grab; }
+.wscroll.dragging { cursor: grabbing; }
+.wscroll.dragging canvas { cursor: grabbing; }
+.wscroll canvas { max-width: none !important; }
+.wzoom { margin-bottom: 4px; font-size: 13px; } .wzoom .tiny { margin: 0 2px; } .wzoom .tiny.on { background: #f0d060; color: #2a1a10; font-weight: bold; }
+.site-result .big-line { font-size: 17px; margin: 8px 0; }

@@ -15,7 +15,7 @@ page.on('request', req => { const u = new URL(req.url()); if (u.hostname !== 'lo
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 await page.goto('http://local.test/index.html'); await wait(800);
-await page.evaluate(() => localStorage.clear()); await page.reload(); await wait(1000);
+await page.evaluate(() => { localStorage.clear(); localStorage.setItem('sango2.mapZoom', '1'); }); await page.reload(); await wait(1000);
 // a random start puts the player in one ordinary city, and 涿郡 goes to an AI faction
 const rs = await page.evaluate(() => { const W = Sango.World, out = []; for (let k = 0; k < 30; k++) { const w = W.create('normal', { start: 'random' }); const mine = w.owner.map((o, i) => o === 'player' ? i : -1).filter(i => i >= 0);
   out.push(mine.length === 1 && mine[0] === w.at && W.NODES[w.at][6] !== 'k' && W.NODES[w.at][6] !== 'p' && w.owner.every(o => W.FACTIONS[o]) && !w.traits[w.at] && W.ADJ[w.at].every(j => !w.traits[j] || w.traits[j] === 'weak')); } return out; });
@@ -145,6 +145,30 @@ const g = await page.evaluate(async () => {
 console.log('     ', JSON.stringify(g).slice(0, 600));
 ok(g.owned > 15, 'conquering on: ' + g.owned + ' cities after ' + g.turn + ' months; unit cap ' + g.cap + ', soldiers ' + g.soldiers);
 if (shot) { await page.evaluate(() => window.scrollTo(0, 0)); await wait(300); await page.screenshot({ path: shot + '_late.png' }); }
+// exploration sites: every reachable site can be explored once (treasure, gold, exp, stat, recruit, or an ambush battle), then rests
+await page.evaluate(() => document.querySelector('[data-tab="go"]').click()); await wait(400);
+const ex = await page.evaluate(async () => {
+  const W = Sango.World, out = [];
+  for (let k = 0; k < W.SITES.length; k++) {
+    const P = () => JSON.parse(localStorage.getItem('sango2-guest-profile')), w = P().world;
+    if (!W.siteNear(w, k) || !W.siteOpen(w, k)) continue;
+    const c = document.querySelector('#wmap'), r = c.getBoundingClientRect(), s = W.SITES[k];
+    c.dispatchEvent(new MouseEvent('click', { clientX: r.left + (s[2] - 97) * 34 * r.width / 1000, clientY: r.top + (43 - s[3]) * 33 * r.height / 800, bubbles: true }));
+    const b = document.querySelector('[data-act="explore"]'); if (!b) { out.push('nobtn ' + s[1]); continue; }
+    const before = P(); b.click(); await new Promise(r => setTimeout(r, 120));
+    let kind = 'peace';
+    if (document.querySelector('#detail')) document.querySelector('[data-closedetail]').click();
+    else { kind = 'ambush'; Sango.game.onOver(0); await new Promise(r => setTimeout(r, 80)); document.querySelector('#btn-camp').click(); await new Promise(r => setTimeout(r, 80)); }
+    const after = P();
+    out.push({ site: s[1], kind, rested: after.world.sites[k].until > after.world.turn, month: after.world.turn > before.world.turn,
+      gain: after.items.length > before.items.length || after.gold > before.gold || after.exp > before.exp || after.soldiers.length > before.soldiers.length ||
+            Object.keys(after.general).some(q => after.general[q] !== before.general[q]) || /什麼也沒找到/.test(document.body.textContent) });
+    if (out.length >= 6) break;
+  }
+  return out;
+});
+console.log('     ', JSON.stringify(ex).slice(0, 700));
+ok(ex.length > 0 && ex.every(e => typeof e === 'object' && e.rested && e.month), 'exploring sites passes a month and the site rests: ' + ex.length + ' sites');
 ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
 console.log(fails ? fails + ' failed' : 'all passed');
 await browser.close(); process.exit(fails ? 1 : 0);

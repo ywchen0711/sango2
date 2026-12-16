@@ -240,7 +240,7 @@
     return !!(profile.unified || {})[S.DIFFICULTY_KEYS[i - 1]];
   }
   function stageIlvl(i) { return Math.min(S.MAX_ILVL, i + 1 + D().ilvl); }
-  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf, siege: cur && !exploring ? cur.siege : null, field: cur && !exploring ? cur.field : null }; }
+  function battleOpts(i) { return { eliteChance: D().elite, ilvl: stageIlvl(i), mf: playerArmy().procs.mf, df: playerArmy().procs.df, siege: cur && !exploring ? cur.siege : null, field: cur && !exploring ? cur.field : null }; }
 
   function playerArmy() { return S.playerArmy(profile); }
   function playerLevels() { return S.playerLevels(profile); }
@@ -946,6 +946,13 @@
     } else if (d.detail) {
       showDetail();
       return;
+    } else if (d.mapzoom) {
+      mapUI.zoom = Number(d.mapzoom); sfx('click');
+      try { localStorage.setItem('sango2.mapZoom', String(mapUI.zoom)); } catch (e) { /* 無痕模式 */ }
+      var cvz = document.getElementById('wmap'); if (cvz) cvz.style.width = mapUI.zoom * 100 + '%';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-mapzoom]'), function (x) { x.classList.toggle('on', Number(x.dataset.mapzoom) === mapUI.zoom); });
+      centerMap();
+      return;
     } else if (d.mappol) {
       mapUI.political = d.mappol === 'pol'; sfx('click');
       try { localStorage.setItem('sango2.mapPol', mapUI.political ? '1' : '0'); } catch (e) { /* 無痕模式 */ }
@@ -1019,6 +1026,8 @@
   // ======================= 天下大地圖 =======================
   var W = S.World, mapUI = { sel: -1, march: null, name: '', political: true }, mapRAF = 0;
   try { mapUI.political = localStorage.getItem('sango2.mapPol') !== '0'; } catch (e) { /* 無痕模式 */ }   // 預設勢力圖
+  mapUI.zoom = 1.5;               // 天下地圖放大倍率 (放大後可以拖曳)
+  try { var mz = Number(localStorage.getItem('sango2.mapZoom')); if ([1, 1.5, 2, 2.5].indexOf(mz) >= 0) mapUI.zoom = mz; } catch (e) { /* 無痕模式 */ }
   function world() { return profile.world; }
   function worldOpts() { var w = profile.world || {}; return { strength: w.strength, growth: w.growth, start: w.start || 'zhuo' }; }
 
@@ -1074,8 +1083,10 @@
     var w = world(), own = W.owned(w);
     var diffs = S.DIFFICULTY_KEYS.filter(function (k) { return diffUnlocked(k); });
     return '<div class="world">' +
-      '<div class="wmap"><canvas id="wmap" width="' + W.W + '" height="' + W.H + '"></canvas>' +
-        '<p class="hint">點地圖上的城看情報；紅色虛線圈是相鄰的敵城，可以出兵。橘色虛線圈的帳篷是野外討伐點，可以反覆來練功、撿裝備。每次行軍或作戰都會過一個月。</p></div>' +
+      '<div class="wmap"><div class="wzoom">地圖大小：' + [1, 1.5, 2, 2.5].map(function (z) { return '<button class="tiny' + (z === mapUI.zoom ? ' on' : '') + '" data-mapzoom="' + z + '">' + z + 'x</button>'; }).join('') +
+        ' <small class="muted">放大後按住滑鼠拖曳移動地圖</small></div>' +
+        '<div class="wscroll" id="wscroll"><canvas id="wmap" width="' + W.W + '" height="' + W.H + '" style="width:' + mapUI.zoom * 100 + '%"></canvas></div>' +
+        '<p class="hint">點地圖上的城看情報；紅色虛線圈是相鄰的敵城，可以出兵。橘色虛線圈的帳篷是野外討伐點，可以反覆來練功、撿裝備。金色虛線圈的圓形徽章（墓、洞、隱、寺、戰、泉、礦、商）是探索點，去探索可能得到寶物、金錢、經驗、武將，也可能遇到伏兵。每次行軍、作戰或探索都會過一個月。</p></div>' +
       '<div class="wside" id="wside">' + sidePanel() + '</div></div>' +
       (diffs.length > 1 ? '<div class="diffs">' + diffs.map(function (k) {
         var dd = S.DIFFICULTIES[k];
@@ -1098,6 +1109,7 @@
         (w.at === t.node ? '敵軍已兵臨城下' : '還有 ' + t.left + ' 個月，趕到' + tn.name + '迎戰，否則會失守') +
         (w.at === t.node ? '<br><button class="primary" data-act="defend" data-node="' + t.node + '">⚔ 迎戰</button>' : '') + '</div>';
     }
+    if (i >= W.SITE0) return h + sitePanel(i - W.SITE0) + factionsAndLog();
     if (i >= W.CAMP0) return h + campPanel(i - W.CAMP0) + factionsAndLog();
     if (i < 0) i = w.at;
     var n = W.node(i), f = w.owner[i], adj = W.ADJ[w.at].indexOf(i) >= 0, here = i === w.at;
@@ -1144,6 +1156,72 @@
       (st.heat < 1 ? '<br><small class="muted">最近剛討伐過，獎勵 ×' + st.heat.toFixed(1) + '（每過一個月回復一些）</small>' : '') + '</p>';
     if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能出兵</p></div>';
     return h + oddsBox(st, 'c' + k) + '<div class="go-btns"><button class="primary big" data-act="hunt" data-node="' + (W.CAMP0 + k) + '">⚔ 討伐</button></div></div>';
+  }
+  // ---- 探索點 ----
+  // 每種探索點可能的結果：[種類, 權重, 參數]
+  var SITE_OUT = {
+    tomb:    [['item', 30, 'rare'], ['item', 10, 'unique'], ['gold', 15], ['ambush', 35], ['none', 10]],
+    cave:    [['item', 30, 'magic'], ['item', 15, 'rare'], ['gold', 20], ['ambush', 25], ['none', 10]],
+    hermit:  [['exp', 30], ['stat', 25], ['recruit', 30], ['item', 15, 'rare']],
+    temple:  [['exp', 25], ['stat', 20], ['item', 30, 'magic'], ['item', 10, 'rare'], ['gold', 15]],
+    ruins:   [['items', 35], ['item', 15, 'rare'], ['ambush', 35], ['none', 15]],
+    spring:  [['stat', 40], ['exp', 30], ['item', 15, 'rare'], ['none', 15]],
+    mine:    [['gold', 55], ['item', 15, 'magic'], ['ambush', 25], ['none', 5]],
+    caravan: [['gold', 20], ['item', 35, 'rare'], ['recruit', 25], ['exp', 20]]
+  };
+  var OUT_NAME = { item: '寶物', items: '一堆裝備', gold: '金錢', exp: '經驗', stat: '主將能力', recruit: '投奔的武將', ambush: '伏兵', none: '一無所獲' };
+  function sitePanel(k) {
+    var w = world(), c = W.SITES[k], K = W.SITE_KINDS[c[4]], open = W.siteOpen(w, k), near = W.siteNear(w, k);
+    var outs = SITE_OUT[c[4]], tot = outs.reduce(function (a, o) { return a + o[1]; }, 0);
+    var h = '<div class="wbox"><h3>' + K.ch + ' ' + c[1] + ' <small>' + K.name + ' ' + stars(W.siteTier(k)) + '</small></h3>' +
+      '<p class="muted small">' + K.desc + '。附近的城：' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '</p>' +
+      '<p class="small">可能的結果：' + outs.map(function (o) { return (o[0] === 'item' ? (S.QUALITIES[o[2]] || {}).name + OUT_NAME.item : OUT_NAME[o[0]]) + ' ' + Math.round(o[1] / tot * 100) + '%'; }).join('、') + '</p>';
+    if (!open) return h + '<p>最近才探索過，大約 ' + (w.sites[k].until - w.turn) + ' 個月後再來看看。</p></div>';
+    if (!near) return h + '<p class="muted">要先移動到附近的城（' + c[5].map(function (j) { return W.node(j).name; }).join('、') + '）才能去探索</p></div>';
+    return h + '<div class="go-btns"><button class="primary big" data-act="explore" data-node="' + (W.SITE0 + k) + '">🔍 前往探索（一個月）</button></div>' +
+      (K.foe ? '<small class="muted">可能遇到伏兵：打贏才能拿到東西（必掉稀有裝備）</small>' : '') + '</div>';
+  }
+  function exploreSite(k) {
+    var w = world(), c = W.SITES[k], K = W.SITE_KINDS[c[4]], ar = playerArmy().procs, tier = W.siteTier(k), own = W.owned(w);
+    var outs = SITE_OUT[c[4]], r = Math.random() * outs.reduce(function (a, o) { return a + o[1]; }, 0), o = outs[outs.length - 1];
+    for (var q = 0; q < outs.length; q++) { r -= outs[q][1]; if (r < 0) { o = outs[q]; break; } }
+    var ilvl = stageIlvl(Math.max(0, Math.min(9, Math.floor(own / 5) + tier - 1)));
+    if (o[0] === 'ambush') {
+      W.siteVisited(w, k);
+      campMsg = '在' + c[1] + '遇到伏兵！';
+      fight(W.siteStage(w, k), false);
+      return;
+    }
+    var lines = [], items = [];
+    function item(qual) { items.push(S.makeItem({ ilvl: ilvl, quality: qual, mf: ar.mf })); }
+    if (o[0] === 'item') item(o[2]);
+    else if (o[0] === 'items') { var n = 2 + (Math.random() < 0.4 ? 1 : 0); for (var t = 0; t < n; t++) item(Math.random() < 0.25 ? 'rare' : 'magic'); }
+    else if (o[0] === 'gold') { var gd = Math.round((80 + 40 * tier + 6 * own) * D().reward * (c[4] === 'mine' ? 1.6 : 1) * (1 + (ar.gf || 0) / 100)); profile.gold += gd; lines.push('💰 得到 ' + gd + ' 金'); }
+    else if (o[0] === 'exp') { var xp = Math.round((120 + 60 * tier + 10 * own) * D().reward * (1 + (ar.xf || 0) / 100)); profile.exp += xp; lines.push('⭐ 得到 ' + xp + ' 經驗'); }
+    else if (o[0] === 'stat') {
+      var g = profile.general, keys = S.STAT_KEYS.filter(function (s) { return g[s] < C.STAT_MAX; });
+      if (keys.length) { var sk = keys[(Math.random() * keys.length) | 0], up = Math.min(C.STAT_MAX - g[sk], 1 + (Math.random() < 0.35 ? 1 : 0)); g[sk] += up; lines.push('💪 主將' + S.STAT_NAMES[sk] + ' +' + up + (c[4] === 'spring' ? '（喝了靈泉）' : '（受高人指點）')); }
+      else { var xp2 = 200 * tier; profile.exp += xp2; lines.push('⭐ 得到 ' + xp2 + ' 經驗'); }
+    }
+    else if (o[0] === 'recruit') {
+      var sol = S.makeSoldier({ q: Math.random() < 0.35 ? 'rare' : 'magic', ilvl: ilvl, lv: Math.max(0, Math.round(own / 2)) });
+      if (profile.soldiers.length < BARRACKS) { sol.active = activeCount() < C.MAX_UNITS; profile.soldiers.push(sol); lines.push('🤝 ' + S.soldierFullName(sol) + '（' + className(sol) + '）前來投奔' + (sol.active ? '，加入出戰' : '，在營舍待命')); }
+      else { var gd2 = 100 * tier; profile.gold += gd2; lines.push('營舍已滿，' + S.soldierFullName(sol) + ' 只好離開，留下 ' + gd2 + ' 金'); }
+    }
+    else lines.push('什麼也沒找到…');
+    if (items.length && Math.random() < (ar.df || 0) / 100) { item('magic'); lines.push('🍀 掉寶率：多找到一件'); }
+    items.forEach(function (it) { profile.items.push(it); var info = S.itemInfo(it); lines.unshift('🎁 得到【' + S.QUALITIES[info.q].name + '】<span class="q-' + info.q + '">' + esc(info.name) + '</span>'); });
+    W.siteVisited(w, k);
+    W.say(w, '探索了' + c[1] + '：' + (items.length ? '找到寶物' : OUT_NAME[o[0]]), items.length || o[0] !== 'none' ? 'good' : '');
+    var notes = passMonth();
+    campMsg = '探索了' + c[1] + '。' + notes.join('，');
+    sfx(items.length ? 'loot_rare' : 'coin');
+    save(); renderCamp();
+    var el = document.createElement('div'); el.id = 'detail'; el.className = 'detail';
+    el.innerHTML = '<div class="detail-box site-result"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>' + K.ch + ' 探索' + c[1] + '</h2>' +
+      lines.map(function (l) { return '<p class="big-line">' + l + '</p>'; }).join('') + '<p class="muted small">' + notes.join('，') + '</p></div>';
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-closedetail]')) el.remove(); });
+    campEl.parentNode.appendChild(el);
   }
   function factionsAndLog() {
     var w = world(), h = '';
@@ -1224,7 +1302,21 @@
   function startMap() {
     var cv = document.getElementById('wmap'); if (!cv) return;
     mapUI.name = profile.general.name;
+    // 拖曳捲動 (放大時)；拖過就不算點擊
+    var sc = document.getElementById('wscroll'), drag = null, dragged = false;
+    if (sc) {
+      sc.onmousedown = function (e) { if (e.button !== 0) return; drag = { x: e.clientX, y: e.clientY, l: sc.scrollLeft, t: sc.scrollTop }; dragged = false; };
+      window.onmousemove = function (e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 5) dragged = true;
+        if (dragged) { sc.scrollLeft = drag.l - dx; sc.scrollTop = drag.t - dy; sc.classList.add('dragging'); }
+      };
+      window.onmouseup = function () { drag = null; if (sc) sc.classList.remove('dragging'); };
+    }
+    centerMap();
     cv.onclick = function (e) {
+      if (dragged) { dragged = false; return; }
       var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W.W / r.width, y = (e.clientY - r.top) * W.H / r.height;
       var i = W.at(world(), x, y); if (i < 0 || mapUI.march) return;
       mapUI.sel = i; sfx('click'); refreshSide();
@@ -1238,6 +1330,15 @@
     })();
   }
   function stopMap() { cancelAnimationFrame(mapRAF); }
+  // 把我軍所在的城捲到畫面中間
+  function centerMap() {
+    var sc = document.getElementById('wscroll'), cv = document.getElementById('wmap'); if (!sc || !cv || !profile) return;
+    var n = W.node(world().at);
+    requestAnimationFrame(function () {
+      sc.scrollLeft = n.x / W.W * cv.offsetWidth - sc.clientWidth / 2;
+      sc.scrollTop = n.y / W.H * cv.offsetHeight - sc.clientHeight / 2;
+    });
+  }
 
   // 過一個月 (行軍、休整、每場戰鬥之後)
   function passMonth() {
@@ -1274,6 +1375,12 @@
       // 攻城分兩段：先在大地圖上打掉外圍甕城 (探索模式)，破了之後才進攻內城 (攻城戰)
       if (breached(w, i)) fight(innerStage(w, i), false);
       else fight(outerStage(W.stage(w, i)), true);
+      return;
+    }
+    if (act === 'explore') {
+      var sk2 = i - W.SITE0;
+      if (sk2 < 0 || !W.siteOpen(w, sk2) || !W.siteNear(w, sk2)) return;
+      exploreSite(sk2);
       return;
     }
     if (act === 'hunt') {
@@ -1394,22 +1501,23 @@
   S.game.onOver = function (winner) {
     if (!profile || view !== 'battle' || !cur) return;
     S.game.stop();                // 收起暫停 / 撤退與計策列，戰場停在結束畫面
-    var st = cur, w = world(), camp = st.camp != null, node = camp ? { name: W.CAMPS[st.camp][1] } : W.node(st.node), defend = /保衛戰$/.test(st.title);
+    var st = cur, w = world(), camp = st.camp != null, site = st.site != null, node = camp ? { name: W.CAMPS[st.camp][1] } : site ? { name: W.SITES[st.site][1] } : W.node(st.node), defend = /保衛戰$/.test(st.title);
     var win = winner === 0;
     var gold = 0, exp, note;
     var mult = (exploring ? S.EXPLORE.REWARD_MULT : 1) * D().reward;
-    var expBonus = S.game.getExpBonus();   // 經驗壇
+    var expBonus = S.game.getExpBonus() + (playerArmy().procs.xf || 0) / 100;   // 經驗壇、經驗獲得
     var cap = null, joinedOfficer = null, lines = [], capBefore = C.MAX_UNITS;
     if (win) {
       gold = Math.round(st.gold * mult * (1 + playerArmy().procs.gf / 100));   // 聚財
       exp = Math.round(st.exp * mult * (1 + expBonus));
-      note = (exploring ? S.t('探索 ×') + S.EXPLORE.REWARD_MULT : '') + (D().reward > 1 ? ' ' + D().name + ' ×' + D().reward : '') + (expBonus ? S.t('・經驗壇 +') + Math.round(expBonus * 100) + '%' : '');
+      note = (exploring ? S.t('探索 ×') + S.EXPLORE.REWARD_MULT : '') + (D().reward > 1 ? ' ' + D().name + ' ×' + D().reward : '') + (expBonus ? '・經驗 +' + Math.round(expBonus * 100) + '%' : '') + (playerArmy().procs.gf ? '・金錢 +' + playerArmy().procs.gf + '%' : '');
       profile.stats.wins++;
       if (st.outer) {
         w.breach = { node: st.node, until: w.turn + OUTER_KEEP };
         lines.push('🏯 攻破了' + node.name + '的外圍甕城！內城的箭塔少了一座');
         lines.push('可以乘勝進攻內城；或先回去整頓，' + OUTER_KEEP + ' 個月內都能直接攻打內城');
       }
+      else if (site) { W.say(w, '擊退了' + node.name + '的伏兵！', 'good'); lines.push('擊退了' + node.name + '的伏兵，找到他們守著的寶物！'); }
       else if (camp) { W.campCleared(w, st.camp); lines.push('討伐了' + node.name + '！賊眾四散，幾個月後才會再聚集'); }
       else if (defend) { w.threat = null; W.say(w, '擊退了' + facName(st.faction) + '軍，守住' + node.name + '！', 'good'); lines.push('守住了' + node.name + '！'); }
       else {
@@ -1426,7 +1534,7 @@
       profile.stats.losses++;
       if (defend && w.threat) { var t = w.threat; w.threat = null; w.owner[t.node] = t.f; W.say(w, node.name + '被' + facName(t.f) + '軍攻陷了…', 'bad'); lines.push(node.name + '失守了…');
         var back = W.ADJ[t.node].filter(function (j) { return w.owner[j] === 'player'; })[0]; if (back != null) { w.at = w.from = back; lines.push('我軍退守' + W.node(back).name); } }
-      else lines.push(camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
+      else lines.push(site ? '被' + node.name + '的伏兵擊退，空手而回' : camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
     }
     profile.gold += gold;
     profile.exp += exp;
@@ -1434,6 +1542,7 @@
     var monthNotes = outerWin ? ['外圍戰不消耗月份'] : passMonth();   // 攻破外圍後同一個月就能進攻內城
     if (C.MAX_UNITS > capBefore) lines.push('🎖 領地擴大，可出戰部隊上限提升到 ' + C.MAX_UNITS + ' 隊！');
     var loot = exploring ? S.game.getLoot().slice() : win ? [S.rollLoot(stageIlvl(stageIdx), playerArmy().procs.mf)].concat(S.game.getLoot()) : [];
+    if (win && Math.random() < (playerArmy().procs.df || 0) / 100) loot.push(S.rollLoot(stageIlvl(stageIdx), playerArmy().procs.mf));   // 掉寶率：多掉一件
     if (win && !defend) (st.drops || []).forEach(function (dr) { loot.push(S.makeItem(Object.assign({ ilvl: stageIlvl(stageIdx) }, dr))); });
     // 繳獲：敵方武將身上的裝備，每件 12% 機率，一場最多 2 件
     if (win && st.node != null && !st.outer) {

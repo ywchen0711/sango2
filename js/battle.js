@@ -92,7 +92,8 @@
     this.buffs = [];   // { kind: 'stat'|'burn'|'stun', t: 剩餘秒數, ... }
     this.range = named && preset.range ? preset.range : st.range + (this.cls === 'archer' ? 1 : 0);   // 弓手遠射
     this.ranged = named && preset.ranged != null ? preset.ranged : !!st.ranged;
-    this.moveTime = st.moveTime / (this.isGeneral ? 1 + (army.speedBonus || 0) : 1) * (named ? preset.moveMul || 1 : 1);   // 裝備：主將移動速度
+    this.moveTime = st.moveTime / (this.isGeneral ? 1 + (army.speedBonus || 0) : 1) * (named ? preset.moveMul || 1 : 1)   // 裝備：主將移動速度
+      / (1 + (army.procs && army.procs.march || 0) / 100);                                                                  // 主將裝備：全軍移動速度
     this.attackTime = st.attackTime * (named ? preset.attackMul || 1 : 1);
     this.atkCd = battle.rng() * 0.6;
     this.thinkCd = battle.rng() * 0.4;
@@ -159,6 +160,7 @@
     this.timeLimit = this.explore ? Infinity : S.TIME_LIMIT;
     this.ilvl = opts.ilvl || (this.explore && this.explore.ilvl) || 1;   // 精英、神壇掉落的物品等級
     this.mf = opts.mf || 0;       // 尋寶 % (裝備的中綴)：戰鬥中掉落的裝備品質更好
+    this.df = opts.df || 0;       // 掉寶率 %：敵營多掉一件、野獸更常掉寶
     this.lootFound = [];          // 這場戰鬥撿到的裝備 (精英掉落、探索的寶箱 / 敵營 / 神壇)
     this.recruited = [];          // 被收服、願意加入的流浪武者 (soldiers.js 的士兵物件)
     this.sfx = [];                // 音效事件 { n: 名稱, x, y }，由 main.js 取出播放 (Node 模擬時沒人取，會被截斷)
@@ -350,6 +352,7 @@
     this.reinforce();
     var item = S.rollLoot(this.explore.ilvl, this.mf);
     this.lootFound.push(item);
+    if (this.rng() < this.df / 100) { this.lootFound.push(S.rollLoot(this.explore.ilvl, this.mf)); this.notify('掉寶率：敵營多掉了一件裝備！', '#ffd860'); }
     var info = S.itemInfo(item);
     this.addText(last, S.t('戰利品!'), S.QUALITIES[info.q].color, 1.6, -0.6);
     this.notify(S.t('擊破敵營！獲得【') + S.QUALITIES[info.q].name + S.t('】') + info.name, S.QUALITIES[info.q].color);
@@ -472,7 +475,7 @@
       this.sound('shrine', e);
       return;
     }
-    var chance = { bear: 0.5, tiger: 0.45, boar: 0.15, snake: 0.12, wolf: 0.1 }[e.animal] || 0;
+    var chance = ({ bear: 0.5, tiger: 0.45, boar: 0.15, snake: 0.12, wolf: 0.1 }[e.animal] || 0) * (1 + this.df / 100);   // 掉寶率
     if (this.rng() >= chance) return;
     var item = S.rollLoot(this.explore.ilvl, this.mf), info = S.itemInfo(item);
     this.lootFound.push(item);
@@ -669,7 +672,8 @@
     if (u.dead) { if (u.deathT > 0) u.deathT -= dt; return; }
     if (this.explore && (u.area || 0) !== this.area) return;   // 不在目前區域：暫停
     u.flashT -= dt; u.lungeT -= dt; u.atkCd -= dt; u.retargetCd -= dt; u.kiteCd -= dt;
-    u.mp = Math.min(u.maxMp, u.mp + S.MP_REGEN * dt);
+    var ap = this.armies[u.side] && this.armies[u.side].procs;   // 主將裝備：全軍回魔
+    u.mp = Math.min(u.maxMp, u.mp + S.MP_REGEN * dt * (1 + (ap && ap.mpr || 0) / 100));
     this.updateBuffs(u, dt);
     if (u.dead) return;
 

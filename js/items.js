@@ -131,6 +131,11 @@
     cdr:    { tiers: [[S.t('迅捷'), 5, 8, 14], [S.t('神速'), 18, 15, 25]], slots: ['helm', 'amulet', 'ring'] },
     mf:     { tiers: [[S.t('尋寶'), 2, 10, 25], [S.t('鴻運'), 14, 26, 50]], slots: ['helm', 'amulet', 'ring'] },
     gf:     { tiers: [[S.t('聚財'), 2, 15, 35], [S.t('招財'), 14, 36, 70]], slots: ['boots', 'belt', 'amulet'] },
+    // 主將裝備的軍團效果：掉寶率、全軍回魔、經驗獲得、全軍移動速度
+    df:     { tiers: [['拾遺', 2, 10, 25], ['天賜', 14, 26, 50]], slots: ['helm', 'amulet', 'ring', 'belt'] },
+    mpr:    { tiers: [['凝神', 3, 15, 30], ['通玄', 15, 31, 60]], slots: ['weapon', 'helm', 'amulet', 'ring'] },
+    xf:     { tiers: [['求知', 2, 10, 25], ['悟道', 14, 26, 50]], slots: ['helm', 'amulet', 'belt', 'ring'] },
+    march:  { tiers: [['輕騎', 4, 4, 8], ['神行', 16, 9, 14]], slots: ['boots', 'belt', 'helm'] },
     // 仿暗黑 2 的武器 / 防具特性
     mleech: { tiers: [[S.t('汲魂'), 4, 5, 9], [S.t('噬魂'), 16, 10, 15]], slots: ['weapon', 'gloves', 'ring', 'amulet'] },
     crush:  { tiers: [[S.t('碎骨'), 6, 4, 8], [S.t('粉碎'), 18, 9, 14]], slots: ['weapon', 'gloves'] },
@@ -231,16 +236,16 @@
 
   var STATS = ['hp', 'war', 'int', 'lead', 'command', 'troops', 'speed',
                'burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf',
-               'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk'];
+               'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk', 'df', 'mpr', 'xf', 'march'];
   S.PROC_KEYS = ['burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf',
-                 'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk'];
+                 'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk', 'df', 'mpr', 'xf', 'march'];
   // 特效上限 (主將與士兵共用)：避免疊到無敵
   S.PROC_CAP = { burn: 75, stun: 40, slow: 75, leech: 30, crit: 60, pierce: 70, cdr: 50, mf: 300, gf: 300,
-                 mleech: 40, crush: 40, wound: 60, thorns: 60, dr: 40, hpk: 20 };
+                 mleech: 40, crush: 40, wound: 60, thorns: 60, dr: 40, hpk: 20, df: 200, mpr: 200, xf: 200, march: 40 };
   // 估價：每點能力值多少金
   var PRICE = { hp: 25, war: 50, int: 40, lead: 40, command: 250, troops: 70, speed: 15,
                 burn: 12, stun: 30, slow: 10, leech: 35, crit: 30, pierce: 15, cdr: 20, mf: 8, gf: 4,
-                mleech: 20, crush: 40, wound: 15, thorns: 10, dr: 45, hpk: 30 };
+                mleech: 20, crush: 40, wound: 15, thorns: 10, dr: 45, hpk: 30, df: 8, mpr: 6, xf: 5, march: 20 };
   S.ITEM_SELL_RATE = 0.35;
   S.statsValue = function (st) { var v = 0; STATS.forEach(function (k) { v += (st[k] || 0) * PRICE[k]; }); return v; };
   S.MAX_ILVL = 30;                // 地獄第 10 關 = 物品等級 30
@@ -446,8 +451,12 @@
     if (st.crit) lines.push(st.crit + S.t('% 致命一擊'));
     if (st.pierce) lines.push(S.t('破甲 ') + st.pierce + '%');
     if (st.cdr) lines.push(S.t('技能冷卻 -') + st.cdr + '%');
-    if (st.mf) lines.push(S.t('尋寶 +') + st.mf + '%');
-    if (st.gf) lines.push(S.t('聚財 +') + st.gf + '%');
+    if (st.mf) lines.push('尋寶（掉落品質）+' + st.mf + '%');
+    if (st.df) lines.push('掉寶率 +' + st.df + '%');
+    if (st.gf) lines.push('金錢獲得 +' + st.gf + '%');
+    if (st.xf) lines.push('經驗獲得 +' + st.xf + '%');
+    if (st.mpr) lines.push('全軍回魔 +' + st.mpr + '%');
+    if (st.march) lines.push('全軍移動速度 +' + st.march + '%');
     if (st.mleech) lines.push(S.t('吸魔 ') + st.mleech + '%');
     if (st.crush) lines.push(st.crush + S.t('% 粉碎一擊'));
     if (st.wound) lines.push(st.wound + S.t('% 機率撕裂傷口'));

@@ -227,8 +227,8 @@
       if (sp.elite) self.makeElite(u, sp.elite);
       if (sp.brute) {             // 強敵：兵力 ×3、攻擊 ×1.6、防禦 ×1.3；靠很近才出手、不追遠
         var m = sp.animal ? 1 : 1 + 6 * S.LEVEL.BONUS * 0.5;   // 動物的 preset 已經含等級
-        u.maxHp = u.hp = Math.round(u.maxHp * (sp.animal ? 2.2 : 3) * m);
-        u.atk = Math.round(u.atk * (sp.animal ? 1.15 : 1.6) * m); u.def = Math.round(u.def * 1.3 * m);
+        u.maxHp = u.hp = Math.round(u.maxHp * (sp.animal ? 3 : 4) * m);
+        u.atk = Math.round(u.atk * (sp.animal ? 1.4 : 1.9) * m); u.def = Math.round(u.def * 1.3 * m);
         u.int = Math.round(u.int * 1.4 * m); u.spr = Math.round(u.spr * 1.3 * m);
         u.brute = true; u.name = '★' + sp.brute;
         u.aggro = 3; u.leash = 8; u.chase = 6;
@@ -552,7 +552,7 @@
     // units 的元素可以是兵種字串，或選將模式的預設士兵物件
     army.units.forEach(function (u) {
       if (typeof u === 'string') place(u);
-      else place(u.type, u);
+      else { var nu = place(u.type, u); if (nu && u.elite) self.makeElite(nu, u.elite); }   // 帶精英詞綴的敵方武將
     });
   };
 

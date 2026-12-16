@@ -446,6 +446,11 @@
     intelCache = { key: key, list: list };
     return list;
   }
+  // 城的特性：精銳之城 / 猛將雲集 (等級更高、武將品質與裝備更好、常帶精英詞綴)
+  function traitTag(st) {
+    var T = st.trait && W.TRAITS[st.trait];
+    return T ? '<p class="trait" style="color:' + T.color + '">⚠【' + T.name + '】' + (T.lv < 0 ? '守軍等級 ' + T.lv + '、少 1 隊，是好下手的目標' : '守軍等級 +' + T.lv + '、多 ' + T.extra + ' 隊，武將品質與裝備更好，' + (T.eliteAff >= 0.5 ? '大多' : '不少') + '帶著精英詞綴') + '</p>' : '';
+  }
   function troopText(units) {
     return S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ');
   }
@@ -457,7 +462,7 @@
     return '<div class="wbox intel"><h3>🔍 鄰近敵城武將 <button class="tiny" data-intel="1">詳細</button></h3>' + list.map(function (r) {
       var n = W.node(r.i), g = r.st.general;
       return '<p class="intel-row' + (r.ready ? ' ready' : '') + '" data-seecity="' + r.i + '"><i class="fdot" style="background:' + S.FACTIONS[r.st.faction].color + '"></i>' +
-        '<b>' + n.name + '</b> ' + (W.SIG[g.name] ? '⭐' : '') + g.name + ' <small class="muted">' + S.STAT_KEYS.map(function (k) { return g[k]; }).join('/') + ' Lv' + r.st.lv.general + '</small>' +
+        '<b>' + n.name + '</b>' + (r.st.trait ? '<small style="color:' + W.TRAITS[r.st.trait].color + '">【' + W.TRAITS[r.st.trait].name + '】</small>' : '') + ' ' + (W.SIG[g.name] ? '⭐' : '') + g.name + ' <small class="muted">' + S.STAT_KEYS.map(function (k) { return g[k]; }).join('/') + ' Lv' + r.st.lv.general + '</small>' +
         (r.ready ? ' <small class="on">可出兵</small>' : '') + (r.brk ? ' <small class="on">外圍已破</small>' : '') + '</p>';
     }).join('') + '<small class="muted">數字依序是' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k]; }).join('/') + '；點一下在地圖上選取</small></div>';
   }
@@ -495,7 +500,7 @@
           '<h3>' + n.name + ' <small>' + { c: '城', k: '首都', p: '關隘' }[n.kind] + ' ' + stars(n.tier) + '・' + facName(f) +
             (r.ready ? '・<b class="on">可以出兵</b>' : '・要先行軍到相鄰的城') + (r.brk ? '・<b class="on">外圍已破</b>' : '') +
             (r.threat ? '・<b class="bad">這個勢力正在進攻我軍</b>' : '') + '</small></h3>' +
-          '<p>守將 <b>' + g.name + '</b>' + (st.named ? ' <small class="q-unique">名將</small>' : '') + (beaten ? ' <small class="muted">（曾被你打敗）</small>' : '') +
+          traitTag(st) + '<p>守將 <b>' + g.name + '</b>' + (st.named ? ' <small class="q-unique">名將</small>' : '') + (beaten ? ' <small class="muted">（曾被你打敗）</small>' : '') +
             '　Lv' + st.lv.general + '　' + statText(g) + sigLine(g.name) + '</p>' +
           '<p>敵軍 ' + troopText(st.units) + '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) + '</p>' +
           '<h4>① 外圍甕城出場</h4><p>甕城守將 <b>' + r.outer.name + '</b>　' + statText(r.outer) + '</p>' +
@@ -998,7 +1003,7 @@
       '<p>勢力：<span class="fdot" style="background:' + S.FACTIONS[f].color + '"></span>' + (f === 'player' ? '我軍' : facName(f)) + '</p>';
     if (f !== 'player') {
       var st = innerStage(w, i), brk = breached(w, i);
-      h += '<p>守將 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + st.general[k]; }).join(' ') + '）<br>' +
+      h += traitTag(st) + '<p>守將 <b>' + st.general.name + '</b>（' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + st.general[k]; }).join(' ') + '）<br>' +
         '敵軍 ' + S.UNIT_KINDS.concat(S.ENEMY_KINDS).map(function (k) { var c = st.units.filter(function (u) { return u === k; }).length; return c ? unitName(k) + '×' + c : ''; }).filter(Boolean).join(' ') +
         '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) +
         '<br>獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗' +
@@ -1194,7 +1199,7 @@
     var o = Object.assign({}, st, {
       title: W.node(st.node).name + '外圍戰', outer: true, drops: null, boss: null, field: null, siege: null,
       geo: st.field && st.field.geo, from: st.field && st.field.from, dir: st.field && st.field.dir,
-      general: Object.assign({}, g, { name: name, hp: Math.round(g.hp * 0.85), war: Math.round(g.war * 0.85), int: Math.round(g.int * 0.85), lead: Math.round(g.lead * 0.85) }),
+      general: Object.assign({}, g, { name: name }),   // 甕城守將和城主一樣強
       gold: Math.round(st.gold * 0.5), exp: Math.round(st.exp * 0.5)
     });
     return o;
@@ -1207,6 +1212,7 @@
     ex.spawns.forEach(function (sp) {
       if (sp.camp !== 0 || sp.type === 'general' || k >= offs.length) return;
       sp.preset = offs[k++]; sp.type = sp.preset.type;
+      if (sp.preset.elite) sp.elite = sp.preset.elite;
     });
     return ex;
   }

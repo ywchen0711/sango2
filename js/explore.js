@@ -21,7 +21,7 @@
     HERO_HP: 2,               // 主將是英雄：兵力為一般戰鬥的幾倍
     COHESION: 4,              // 主將移動時，等到一半以上的士兵在幾格內才繼續前進
     CAMPS: [6, 0.4],          // 敵營數 = 6 + 關卡 × 0.4 (擊破一座敵營有一隊陣亡的士兵歸隊)
-    CAMP_SIZE: [3, 6],        // 每座敵營的士兵數 (會隨關卡增加)
+    CAMP_SIZE: [4, 7],        // 每座敵營的士兵數 (會隨關卡增加)
     CHESTS: 14,               // 寶箱數 (其中 LOOT_CHESTS 個是裝備箱)
     LOOT_CHESTS: 5,
     SHRINES: 5,               // 神壇數 (見 elites.js)
@@ -308,7 +308,7 @@
       var c = P.spot(rng, avoid.concat(centers.map(function (cc) { return { x: cc.x, y: cc.y, gap: 15 }; })));
       if (!c) break;
       centers.push(c);
-      addCamp(0, P, c.x, c.y, ri(E.CAMP_SIZE[0], E.CAMP_SIZE[1]) + sizeBonus, D.campElite);
+      addCamp(0, P, c.x, c.y, ri(E.CAMP_SIZE[0], E.CAMP_SIZE[1]) + sizeBonus, Math.min(1, D.campElite + 0.3));   // 敵營常有精英小隊長
     }
     var lvBase = S.stageLevels(st, diff || 'normal').spear;
 
@@ -328,7 +328,7 @@
     });
 
     // 強敵：落單的超強敵人，守在出兵路線附近 (直線過去會撞上)；只有靠得很近才會出手、也不會追遠，可以繞路避開
-    var brutes = [], nBrute = Math.min(4, 2 + Math.floor(stageIdx / 4));
+    var brutes = [], nBrute = Math.min(6, 3 + Math.floor(stageIdx / 3));
     for (i = 0; i < nBrute * 6 && brutes.length < nBrute; i++) {
       var f0 = 0.22 + 0.56 * (brutes.length + rng()) / nBrute, side = (rng() < 0.5 ? -1 : 1) * (4 + rng() * 8);   // 在路線旁 4~12 格：擋路但留得出繞道的空間
       var bx = Math.round(start.x + (boss.x - start.x) * f0 - uy * side), by = Math.round(start.y + (boss.y - start.y) * f0 + ux * side);

@@ -515,3 +515,10 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .cicon { width: 32px; height: 32px; image-rendering: pixelated; float: left; margin: -2px 6px 0 -2px; }
 .trait { color: #f0c060; }
 .ucard .trait { color: #f0c060; }
+/* 計策列的字看得清楚：花費、快捷鍵用深色；軍令不夠 / 冷卻中的按鈕不再半透明，改成深底亮字 */
+.tactics button.tac { font-size: 15px; font-weight: bold; }
+.tactics button.tac small { color: #7a2a10 !important; font-weight: bold; font-size: 12px; }
+.tactics button.tac kbd { color: #2a1a0c !important; background: rgba(255, 250, 235, 0.75); border: 1px solid #6a4a28 !important; font-weight: bold; font-size: 11px; min-width: 1.1em; text-align: center; display: inline-block; }
+.tactics button.tac:disabled { opacity: 1 !important; background: #3a2e24 !important; border-color: #6a5a48 !important; color: #e0d4c0 !important; box-shadow: none !important; text-shadow: none !important; }
+.tactics button.tac:disabled small { color: #ffb070 !important; }
+.tactics button.tac:disabled kbd { color: #f0e4d0 !important; background: rgba(0, 0, 0, 0.35); border-color: #8a7a68 !important; }

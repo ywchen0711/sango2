@@ -393,6 +393,14 @@ window.Sango = window.Sango || {};
     "% 機率燃燒目標": "% chance to burn", "% 機率使目標混亂": "% chance to stun", "% 機率緩速目標": "% chance to slow",
     "吸血 ": "Life steal ", "% 致命一擊": "% critical strike", "破甲 ": "Armor pierce ", "技能冷卻 -": "Skill cooldown -",
     "尋寶 +": "Magic find +", "聚財 +": "Gold find +",
+    "吸魔 ": "Mana steal ", "% 粉碎一擊": "% crushing blow", "% 機率撕裂傷口": "% chance of open wounds",
+    "荊棘：反彈 ": "Thorns: reflect ", "% 近戰傷害": "% of melee damage", "物理減傷 ": "Physical damage reduced ",
+    "擊潰敵隊回復 ": "Heal on kill ", "% 兵力": "% troops", "粉碎!": "Crush!", "流血": "Bleeding",
+    "汲魂": "Siphoning", "噬魂": "Soul-eating", "碎骨": "Bonebreaking", "粉碎": "Crushing", "撕裂": "Rending", "裂魂": "Soul-rending",
+    "荊棘": "Thorned", "鐵荊": "Iron-thorned", "護體": "Warded", "金身": "Golden-bodied", "戰意": "Fervent", "浴血": "Bloodbathed",
+    "粉碎一擊": "Crushing blow", "荊棘反彈": "Thorns", "撕裂傷口": "Open wounds", "吸魔": "Mana steal", "物理減傷": "Damage reduced", "擊潰回復": "Heal on kill",
+    "狼牙棒": "Wolf-Fang Mace", "荊棘甲": "Thorn Armor", "引魂幡": "Soul-Calling Banner", "血飲護手": "Blooddrinker Gauntlets",
+    "破軍錘": "Army-Breaker Hammer", "金絲軟甲": "Golden Silk Vest",
 
     // ---- 戰鬥畫面 ----
     "我軍": "Allies", "敵軍": "Enemies",

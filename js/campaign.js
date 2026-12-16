@@ -355,7 +355,8 @@
   function soldierScore(item, sol) {
     var s = S.itemInfo(item).stats, magic = S.soldierStats(sol).int > S.soldierStats(sol).atk;
     return (s.war || 0) * (magic ? 0.6 : 2) + (s.hp || 0) + (s.int || 0) * (magic ? 2 : 0.3) + (s.lead || 0) * 1.2 +
-      ((s.crit || 0) + (s.leech || 0) + (s.burn || 0) + (s.stun || 0) + (s.slow || 0) + (s.pierce || 0)) * 0.5 + (s.speed || 0) * 0.2;
+      (['crit', 'leech', 'burn', 'stun', 'slow', 'pierce', 'mleech', 'wound', 'thorns'].reduce(function (n, k) { return n + (s[k] || 0); }, 0) * 0.5 +
+       ((s.crush || 0) + (s.dr || 0) + (s.hpk || 0)) * 1.2) + (s.speed || 0) * 0.2;
   }
   function bestSoldierGear() {
     var team = profile.soldiers.filter(function (s) { return s.active; }).sort(function (a, b) {

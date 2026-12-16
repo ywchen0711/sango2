@@ -956,9 +956,10 @@
     }
     var drained = 0;
     // 主將的中綴特效 (裝備)：破甲、致命一擊、吸血、燃燒 / 混亂 / 緩速
-    var procs = u.procs || (u.isGeneral && this.armies[u.side] && this.armies[u.side].procs);   // 士兵也可以有特效
+    var procs = this.procsOf(u);   // 士兵也可以有特效
+    var melee = !hit.magic && !hit.ranged;
     for (var i = 0; i < targets.length; i++) {
-      var t = targets[i];
+      var t = targets[i], tp = this.procsOf(t);
       for (var h = 0; h < (sk.hits || 1) && !t.dead; h++) {
         var ignore = Math.min(0.9, (sk.ignoreDef || 0) + (procs && !hit.magic ? procs.pierce / 100 : 0));
         var dmg = this.calcDamage(u, t, hit.magic, power, ignore);
@@ -969,10 +970,29 @@
           dmg *= 2;
           this.addText(t, S.t('致命!'), '#ff4060', 0.9, -0.9);
         }
+        if (tp && tp.dr && !hit.magic) dmg = Math.max(1, Math.round(dmg * (1 - tp.dr / 100)));   // 物理減傷
+        // 粉碎一擊：額外打掉目標目前兵力的 15% (主將 / 箭塔只有 5%)
+        if (procs && procs.crush && !hit.magic && t === e && this.rng() < procs.crush / 100) {
+          var crushed = Math.max(1, Math.round(t.hp * (t.isGeneral || t.structure ? 0.05 : 0.15)));
+          dmg += crushed;
+          this.addText(t, S.t('粉碎!'), '#ffa040', 0.9, -1.2);
+        }
+        var wasAlive = !t.dead;
         this.applyDamage(t, dmg, hit.magic ? '#e0b0ff' : null);
         drained += dmg;
         if (u.elite) this.eliteOnHit(u, dmg);
         if (procs && procs.leech && !u.dead) u.hp = Math.min(u.maxHp, u.hp + dmg * procs.leech / 100);
+        if (procs && procs.mleech && !u.dead) u.mp = Math.min(u.maxMp, u.mp + dmg * procs.mleech / 100);   // 吸魔
+        if (procs && procs.hpk && wasAlive && t.dead && !u.dead) {                                         // 擊潰敵隊回復兵力
+          var heal = Math.round(u.maxHp * procs.hpk / 100);
+          u.hp = Math.min(u.maxHp, u.hp + heal);
+          this.addText(u, '+' + heal, '#60ff90', 0.9);
+        }
+        // 荊棘：近戰打到身上，反彈一部分傷害給攻擊者
+        if (tp && tp.thorns && melee && !u.dead && !u.structure) {
+          var back = Math.max(1, Math.round(dmg * tp.thorns / 100));
+          this.applyDamage(u, back, '#c0ff60');
+        }
       }
       if (t.dead) continue;
       if (procs) this.applyProcs(u, t, procs);
@@ -1081,6 +1101,15 @@
       if (!t.findBuff('slow')) this.addText(t, S.t('緩速'), '#80d0ff', 0.8, -0.4);
       this.addBuff(t, { kind: 'slow', t: 2 });
     }
+    // 撕裂傷口：流血 4 秒，每秒損失最大兵力的 2% (主將 / 箭塔 1%)；大雨也止不住
+    if (procs.wound && !t.structure && this.rng() < procs.wound / 100) {
+      if (!t.findBuff('bleed')) this.addText(t, S.t('流血'), '#ff5050', 0.8, -0.4);
+      this.addBuff(t, { kind: 'bleed', dps: Math.max(1, Math.round(t.maxHp * (t.isGeneral ? 0.01 : 0.02))), t: 4, tick: 1 });
+    }
+  };
+  // 一個單位身上的特效：士兵角色 / 特殊兵種自己帶；主將用全軍裝備的特效
+  Battle.prototype.procsOf = function (u) {
+    return u.procs || (u.isGeneral && this.armies[u.side] && this.armies[u.side].procs) || null;
   };
 
   // 同類狀態只保留一個 (重新施放會刷新時間)
@@ -1102,9 +1131,9 @@
     for (var i = u.buffs.length - 1; i >= 0 && !u.dead; i--) {
       var b = u.buffs[i];
       b.t -= dt;
-      if (b.kind === 'burn') {
+      if (b.kind === 'burn' || b.kind === 'bleed') {
         b.tick -= dt;
-        if (b.tick <= 0) { b.tick += 1; this.applyDamage(u, b.dps, '#ff9040'); }
+        if (b.tick <= 0) { b.tick += 1; this.applyDamage(u, b.dps, b.kind === 'bleed' ? '#ff5050' : '#ff9040'); }
       }
       if (b.t <= 0 && !u.dead) u.buffs.splice(i, 1);
     }

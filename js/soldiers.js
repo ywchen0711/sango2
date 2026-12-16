@@ -71,7 +71,10 @@
       leech:    { label: S.t('吸血'), unit: '%', tiers: [[S.t('嗜血'), 3, 3, 6], [S.t('飲血'), 15, 7, 10]] },
       burn:     { label: S.t('機率燃燒'), unit: '%', tiers: [[S.t('烈焰'), 3, 10, 20], [S.t('業火'), 15, 21, 30]] },
       stun:     { label: S.t('機率混亂'), unit: '%', tiers: [[S.t('雷鳴'), 5, 5, 9], [S.t('天雷'), 16, 10, 14]] },
-      swiftPct: { label: S.t('攻擊速度'), unit: '%', tiers: [[S.t('疾風'), 3, 6, 10], [S.t('神速'), 15, 11, 18]] }
+      swiftPct: { label: S.t('攻擊速度'), unit: '%', tiers: [[S.t('疾風'), 3, 6, 10], [S.t('神速'), 15, 11, 18]] },
+      crush:    { label: S.t('粉碎一擊'), unit: '%', tiers: [[S.t('碎骨'), 6, 3, 6], [S.t('粉碎'), 16, 7, 10]] },
+      thorns:   { label: S.t('荊棘反彈'), unit: '%', tiers: [[S.t('荊棘'), 4, 8, 15], [S.t('鐵荊'), 16, 16, 25]] },
+      wound:    { label: S.t('撕裂傷口'), unit: '%', tiers: [[S.t('撕裂'), 4, 8, 15], [S.t('裂魂'), 16, 16, 24]] }
     },
     suffix: {
       atk: { label: S.t('攻擊'), unit: '', tiers: [[S.t('豪力'), 1, 1, 2], [S.t('勇武'), 8, 3, 4], [S.t('霸王'), 18, 5, 7]] },
@@ -181,13 +184,14 @@
     });
     if (sol.q === 'unique') {
       var b = S.UNIQUE_SOLDIERS[sol.uid].bonus;
-      Object.keys(b).forEach(function (k) { lines.push({ group: 'unique', name: S.t('傳說'), line: bonusLabel(k) + ' +' + b[k] + (/Pct$|crit|leech|burn|stun/.test(k) ? '%' : '') }); });
+      Object.keys(b).forEach(function (k) { lines.push({ group: 'unique', name: S.t('傳說'), line: bonusLabel(k) + ' +' + b[k] + (/Pct$|crit|leech|burn|stun|crush|thorns|wound|mleech|dr|hpk/.test(k) ? '%' : '') }); });
     }
     return lines;
   };
   function bonusLabel(k) {
     return { hpPct: S.t('兵力'), atkPct: S.t('攻擊'), defPct: S.t('防禦'), intPct: S.t('智力'), sprPct: S.t('精神'), swiftPct: S.t('攻擊速度'),
-             atk: S.t('攻擊'), def: S.t('防禦'), hp: S.t('兵力'), spr: S.t('精神'), crit: S.t('致命一擊'), leech: S.t('吸血'), burn: S.t('機率燃燒'), stun: S.t('機率混亂') }[k] || k;
+             atk: S.t('攻擊'), def: S.t('防禦'), hp: S.t('兵力'), spr: S.t('精神'), crit: S.t('致命一擊'), leech: S.t('吸血'), burn: S.t('機率燃燒'), stun: S.t('機率混亂'),
+             crush: S.t('粉碎一擊'), thorns: S.t('荊棘反彈'), wound: S.t('撕裂傷口'), mleech: S.t('吸魔'), dr: S.t('物理減傷'), hpk: S.t('擊潰回復') }[k] || k;
   }
 
   // 等級提升的費用 (每個士兵各自升級；約為以前「兵種等級」的三分之一，因為以前一次升一整個兵種)
@@ -206,7 +210,7 @@
     var st = {};
     ['hp', 'mp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = T[k] * (C.mul[k] || 1) * Q.mul * lvMul; });
     var pct = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 };
-    var procs = { crit: 0, leech: 0, burn: 0, stun: 0, slow: 0, pierce: 0 }, swift = 0, moveMul = C.moveMul || 1, rangeBonus = 0;
+    var procs = { crit: 0, leech: 0, burn: 0, stun: 0, slow: 0, pierce: 0, mleech: 0, crush: 0, wound: 0, thorns: 0, dr: 0, hpk: 0 }, swift = 0, moveMul = C.moveMul || 1, rangeBonus = 0;
     function addBonus(k, v) {
       var m = /^(hp|atk|def|int|spr)Pct$/.exec(k);
       if (m) pct[m[1]] += v;
@@ -235,12 +239,11 @@
       flat.int += (i.int || 0) * 0.4;
       flat.def += (i.lead || 0) * 0.3;
       flat.spr += (i.lead || 0) * 0.2;
-      ['crit', 'leech', 'burn', 'stun', 'slow', 'pierce'].forEach(function (k) { procs[k] += i[k] || 0; });
+      Object.keys(procs).forEach(function (k) { procs[k] += i[k] || 0; });
       if (i.speed) moveMul /= 1 + i.speed / 100;
     });
     ['hp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = st[k] * (1 + pct[k] / 100) + flat[k]; });
-    var CAP = { crit: 60, leech: 30, burn: 75, stun: 40, slow: 75, pierce: 70 };
-    Object.keys(procs).forEach(function (k) { procs[k] = Math.min(CAP[k], procs[k]); });
+    Object.keys(procs).forEach(function (k) { procs[k] = Math.min(S.PROC_CAP[k], procs[k]); });
     var phys = [], magic = [];
     (sol.skills || []).forEach(function (s) {
       var sk = S.SKILLS[s.id];

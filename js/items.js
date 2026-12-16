@@ -8,6 +8,7 @@
  * 能力欄位：hp / war / int / lead 加到主將能力；command 開戰軍令；troops 全軍士兵能力 %；speed 主將移動速度 %
  * 中綴特效 (主將)：burn 燃燒 % / stun 混亂 % / slow 緩速 % / leech 吸血 % / crit 致命一擊 % / pierce 破甲 %
  *                   cdr 技能冷卻 -% / mf 尋寶 % / gf 聚財 %
+ *                   (仿暗黑 2) mleech 吸魔 % / crush 粉碎一擊 % / wound 撕裂傷口 % / thorns 荊棘反彈 % / dr 物理減傷 % / hpk 擊潰回復 %
  */
 (function (S) {
   'use strict';
@@ -129,7 +130,14 @@
     pierce: { tiers: [[S.t('破甲'), 3, 10, 18], [S.t('裂甲'), 15, 19, 30]], slots: ['weapon'] },
     cdr:    { tiers: [[S.t('迅捷'), 5, 8, 14], [S.t('神速'), 18, 15, 25]], slots: ['helm', 'amulet', 'ring'] },
     mf:     { tiers: [[S.t('尋寶'), 2, 10, 25], [S.t('鴻運'), 14, 26, 50]], slots: ['helm', 'amulet', 'ring'] },
-    gf:     { tiers: [[S.t('聚財'), 2, 15, 35], [S.t('招財'), 14, 36, 70]], slots: ['boots', 'belt', 'amulet'] }
+    gf:     { tiers: [[S.t('聚財'), 2, 15, 35], [S.t('招財'), 14, 36, 70]], slots: ['boots', 'belt', 'amulet'] },
+    // 仿暗黑 2 的武器 / 防具特性
+    mleech: { tiers: [[S.t('汲魂'), 4, 5, 9], [S.t('噬魂'), 16, 10, 15]], slots: ['weapon', 'gloves', 'ring', 'amulet'] },
+    crush:  { tiers: [[S.t('碎骨'), 6, 4, 8], [S.t('粉碎'), 18, 9, 14]], slots: ['weapon', 'gloves'] },
+    wound:  { tiers: [[S.t('撕裂'), 4, 10, 18], [S.t('裂魂'), 16, 19, 30]], slots: ['weapon', 'gloves'] },
+    thorns: { tiers: [[S.t('荊棘'), 3, 10, 20], [S.t('鐵荊'), 15, 21, 35]], slots: ['armor', 'shield', 'helm', 'belt'] },
+    dr:     { tiers: [[S.t('護體'), 5, 3, 6], [S.t('金身'), 17, 7, 10]], slots: ['armor', 'shield', 'helm', 'belt'] },
+    hpk:    { tiers: [[S.t('戰意'), 3, 2, 4], [S.t('浴血'), 14, 5, 8]], slots: ['weapon', 'gloves', 'ring', 'helm'] }
   };
   S.AFFIX_GROUPS = { prefix: S.t('前綴'), infix: S.t('中綴'), suffix: S.t('後綴') };
   function affixGroup(a) { return a.g || (a.pre ? 'prefix' : 'suffix'); }
@@ -146,7 +154,7 @@
     warDrum:   { name: S.t('戰鼓'),     slot: 'amulet',   ilvl: 6,  troops: 6, lead: 3 },
     yuanyang:  { name: S.t('鴛鴦戒'),   slot: 'ring',     ilvl: 7,  war: 4, int: 4 },
     baihua:    { name: S.t('百花戰袍腰帶'), slot: 'belt', ilvl: 9,  hp: 10, lead: 4 },
-    tengjia:   { name: S.t('藤甲盾'),   slot: 'shield',   ilvl: 10, hp: 12, lead: 6 },
+    tengjia:   { name: S.t('藤甲盾'),   slot: 'shield',   ilvl: 10, hp: 12, lead: 6, thorns: 15 },
     zhuge:     { name: S.t('綸巾'),     slot: 'helm',     ilvl: 11, int: 10, command: 1 },
     qinggang:  { name: S.t('青釭劍'),   slot: 'weapon',   ilvl: 6,  war: 12, int: 4 },
     yitian:    { name: S.t('倚天劍'),   slot: 'weapon',   ilvl: 8,  war: 14, command: 1 },
@@ -157,7 +165,7 @@
     qixing:    { name: S.t('七星寶刀'), slot: 'weapon',   ilvl: 18, war: 18, int: 10, command: 1 },
     jueying:   { name: S.t('絕影'),     slot: 'boots',    ilvl: 20, speed: 50, hp: 14, war: 6 },
     bawangyin: { name: S.t('霸王之印'), slot: 'amulet',   ilvl: 25, troops: 10, war: 8, lead: 8 },
-    tianshen:  { name: S.t('天神護手'), slot: 'gloves',   ilvl: 24, war: 12, hp: 8, troops: 3 },
+    tianshen:  { name: S.t('天神護手'), slot: 'gloves',   ilvl: 24, war: 12, hp: 8, troops: 3, crush: 6 },
     jinlan:    { name: S.t('金蘭結義戒'), slot: 'ring',   ilvl: 5,  war: 3, int: 3, hp: 4, leech: 4 },
     shuangtie: { name: S.t('典韋雙鐵戟'), slot: 'weapon', ilvl: 11, war: 16, hp: 6, crit: 8 },
     hanbing:   { name: S.t('寒冰盾'),   slot: 'shield',   ilvl: 12, lead: 6, hp: 8, slow: 25 },
@@ -170,22 +178,28 @@
     leishen:   { name: S.t('雷神護手'), slot: 'gloves',   ilvl: 19, war: 9, stun: 12 },
     mengbing:  { name: S.t('蠻王象牙'), slot: 'amulet',   ilvl: 21, troops: 8, hp: 10, pierce: 20 },
     tiangang:  { name: S.t('天罡破軍槍'), slot: 'weapon', ilvl: 26, war: 24, troops: 4, pierce: 25 },
+    langya:    { name: S.t('狼牙棒'),   slot: 'weapon',   ilvl: 8,  war: 13, wound: 25 },
+    jingji:    { name: S.t('荊棘甲'),   slot: 'armor',    ilvl: 10, hp: 18, lead: 4, thorns: 35 },
+    yinhun:    { name: S.t('引魂幡'),   slot: 'amulet',   ilvl: 12, int: 8, mleech: 12, cdr: 8 },
+    xueyin:    { name: S.t('血飲護手'), slot: 'gloves',   ilvl: 13, war: 7, leech: 4, hpk: 6 },
+    pojun:     { name: S.t('破軍錘'),   slot: 'weapon',   ilvl: 15, war: 18, hp: 6, crush: 12 },
+    jinsi:     { name: S.t('金絲軟甲'), slot: 'armor',    ilvl: 18, hp: 26, lead: 6, dr: 10 },
     // 名將的招牌裝備 (sig)：不會隨機掉落，只有打倒那位名將才拿得到 (見 world.js 的 SIG)
-    xiliang:   { name: S.t('西涼虎頭槍'), slot: 'weapon', ilvl: 12, war: 17, hp: 6, pierce: 15, sig: true },
+    xiliang:   { name: S.t('西涼虎頭槍'), slot: 'weapon', ilvl: 12, war: 17, hp: 6, pierce: 15, crush: 8, sig: true },
     baodiao:   { name: S.t('寶雕弓'),   slot: 'weapon',   ilvl: 12, war: 14, int: 4, crit: 12, sig: true },
     duanji:    { name: S.t('太史短戟'), slot: 'gloves',   ilvl: 7,  war: 7, hp: 4, crit: 6, sig: true },
     laojiang:  { name: S.t('老將鐵盔'), slot: 'helm',     ilvl: 8,  hp: 12, lead: 6, sig: true },
     kaishan:   { name: S.t('開山大斧'), slot: 'weapon',   ilvl: 3,  war: 9, hp: 2, sig: true },
     guding:    { name: S.t('古錠刀'),   slot: 'weapon',   ilvl: 10, war: 15, lead: 4, burn: 10, sig: true },
     feidao:    { name: S.t('祝融飛刀'), slot: 'gloves',   ilvl: 12, war: 8, crit: 10, sig: true },
-    huaxiong:  { name: S.t('華雄巨刀'), slot: 'weapon',   ilvl: 6,  war: 13, hp: 4, sig: true },
+    huaxiong:  { name: S.t('華雄巨刀'), slot: 'weapon',   ilvl: 6,  war: 13, hp: 4, wound: 15, sig: true },
     baima:     { name: S.t('白馬義從旗'), slot: 'amulet', ilvl: 9,  troops: 6, lead: 4, sig: true }
   };
 
   // ---- 套裝：bonus[n] = 同一套穿滿 n 件時的額外加成 ----
   S.SETS = {
     lubu:   { name: S.t('飛將'), pieces: ['halberd', 'beastArmor', 'redHare', 'zijinHelm', 'lionmanBelt'],
-              bonus: { 2: { war: 6 }, 3: { troops: 6, command: 2 }, 5: { war: 12, hp: 20, troops: 6 } } },
+              bonus: { 2: { war: 6 }, 3: { troops: 6, command: 2 }, 5: { war: 12, hp: 20, troops: 6, crush: 10, hpk: 5 } } },
     guanyu: { name: S.t('武聖'), pieces: ['dragonBlade', 'greenRobe', 'chunqiu'],
               bonus: { 2: { lead: 6 }, 3: { war: 8, troops: 5 } } },
     caocao: { name: S.t('魏武'), pieces: ['weiSword', 'weiRobe', 'mengde'],
@@ -216,11 +230,17 @@
   };
 
   var STATS = ['hp', 'war', 'int', 'lead', 'command', 'troops', 'speed',
-               'burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf'];
-  S.PROC_KEYS = ['burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf'];
+               'burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf',
+               'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk'];
+  S.PROC_KEYS = ['burn', 'stun', 'slow', 'leech', 'crit', 'pierce', 'cdr', 'mf', 'gf',
+                 'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk'];
+  // 特效上限 (主將與士兵共用)：避免疊到無敵
+  S.PROC_CAP = { burn: 75, stun: 40, slow: 75, leech: 30, crit: 60, pierce: 70, cdr: 50, mf: 300, gf: 300,
+                 mleech: 40, crush: 40, wound: 60, thorns: 60, dr: 40, hpk: 20 };
   // 估價：每點能力值多少金
   var PRICE = { hp: 25, war: 50, int: 40, lead: 40, command: 250, troops: 70, speed: 15,
-                burn: 12, stun: 30, slow: 10, leech: 35, crit: 30, pierce: 15, cdr: 20, mf: 8, gf: 4 };
+                burn: 12, stun: 30, slow: 10, leech: 35, crit: 30, pierce: 15, cdr: 20, mf: 8, gf: 4,
+                mleech: 20, crush: 40, wound: 15, thorns: 10, dr: 45, hpk: 30 };
   S.ITEM_SELL_RATE = 0.35;
   S.statsValue = function (st) { var v = 0; STATS.forEach(function (k) { v += (st[k] || 0) * PRICE[k]; }); return v; };
   S.MAX_ILVL = 30;                // 地獄第 10 關 = 物品等級 30
@@ -298,12 +318,12 @@
       var r = S.random();
       nPre = r < 0.75 ? 1 : 0;
       nSuf = r >= 0.5 ? 1 : 0;
-      nInf = S.random() < 0.15 ? 1 : 0;
+      nInf = S.random() < 0.2 ? 1 : 0;
     } else if (q === 'rare') {
       var n = 3 + rnd(0, Math.min(3, Math.floor(ilvl / 8)));
       nPre = Math.max(n - 3, Math.min(3, rnd(1, n - 1)));
       nSuf = n - nPre;
-      nInf = S.random() < 0.4 ? 1 : 0;
+      nInf = S.random() < 0.5 ? 1 + (ilvl >= 15 && S.random() < 0.3 ? 1 : 0) : 0;   // 高等級的稀有有機會出兩條特效
     }
     var used = { prefix: [], infix: [], suffix: [] };
     function addAffix(group) {
@@ -428,6 +448,12 @@
     if (st.cdr) lines.push(S.t('技能冷卻 -') + st.cdr + '%');
     if (st.mf) lines.push(S.t('尋寶 +') + st.mf + '%');
     if (st.gf) lines.push(S.t('聚財 +') + st.gf + '%');
+    if (st.mleech) lines.push(S.t('吸魔 ') + st.mleech + '%');
+    if (st.crush) lines.push(st.crush + S.t('% 粉碎一擊'));
+    if (st.wound) lines.push(st.wound + S.t('% 機率撕裂傷口'));
+    if (st.thorns) lines.push(S.t('荊棘：反彈 ') + st.thorns + S.t('% 近戰傷害'));
+    if (st.dr) lines.push(S.t('物理減傷 ') + st.dr + '%');
+    if (st.hpk) lines.push(S.t('擊潰敵隊回復 ') + st.hpk + S.t('% 兵力'));
     return lines;
   }
   S.statLines = statLines;
@@ -508,8 +534,7 @@
       s.bonus.forEach(function (b) { if (b.active) add(b.stats); });
     });
     // 上限 (避免疊到無敵)：機率類 75%、吸血 30%、破甲 70%、冷卻 -50%
-    var CAP = { burn: 75, stun: 40, slow: 75, leech: 30, crit: 60, pierce: 70, cdr: 50, mf: 300, gf: 300 };
-    S.PROC_KEYS.forEach(function (k) { army.procs[k] = Math.min(CAP[k], army.procs[k]); });
+    S.PROC_KEYS.forEach(function (k) { army.procs[k] = Math.min(S.PROC_CAP[k], army.procs[k]); });
     return army;
   };
   // 士兵的等級已經算在各自的能力裡；舊格式的兵種字串才用 levels

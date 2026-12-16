@@ -143,6 +143,7 @@
       }).join('') + '</div>' +
       S.t('<p class="hint">槍兵 剋 騎兵 · 騎兵 剋 弓兵 · 弓兵 剋 槍兵</p>') +
       '<h3>天下設定</h3><div class="cr-world">' +
+        '<label>起兵地 <select id="cr-start"><option value="random">隨機（每次開局在不同的城起兵）</option><option value="zhuo">涿郡（史實）</option></select></label>' +
         '<label>城的強弱 <select id="cr-strength"><option value="history">依照史實（董卓、袁紹最強，黃巾與小諸侯較弱）</option>' +
           '<option value="random">隨機（每座城的強弱都是亂數）</option></select></label>' +
         '<label>敵人成長速度 <select id="cr-growth">' + S.World.GROWTH_KEYS.map(function (k) {
@@ -209,13 +210,13 @@
         cleared: 0,
         clearedBy: { normal: 0, nightmare: 0, hell: 0 },
         difficulty: 'normal',
-        world: S.World.create('normal', { strength: document.getElementById('cr-strength').value, growth: document.getElementById('cr-growth').value }), unified: {},
+        world: S.World.create('normal', { strength: document.getElementById('cr-strength').value, growth: document.getElementById('cr-growth').value, start: document.getElementById('cr-start').value }), unified: {},
         stats: { wins: 0, losses: 0 },
         settings: S.game.getSettings()
       };
       restock();
       stageIdx = 0;
-      campMsg = name + ' 在涿郡舉兵！點相鄰的城（紅色虛線圈）出兵攻打；覺得打不過，就先去討伐附近的賊寨（帳篷）練功';
+      campMsg = name + ' 在' + W.node(profile.world.at).name + '舉兵！點相鄰的城（紅色虛線圈）出兵攻打；覺得打不過，就先去討伐附近的賊寨（帳篷）練功';
       updateCap();
       save();
       renderCamp();
@@ -1019,7 +1020,7 @@
   var W = S.World, mapUI = { sel: -1, march: null, name: '', political: true }, mapRAF = 0;
   try { mapUI.political = localStorage.getItem('sango2.mapPol') !== '0'; } catch (e) { /* 無痕模式 */ }   // 預設勢力圖
   function world() { return profile.world; }
-  function worldOpts() { var w = profile.world || {}; return { strength: w.strength, growth: w.growth }; }
+  function worldOpts() { var w = profile.world || {}; return { strength: w.strength, growth: w.growth, start: w.start || 'zhuo' }; }
 
   // ======================= 存檔欄位 (5 欄) =======================
   function slotSummary(p) {
@@ -1492,7 +1493,7 @@
     var nb = document.getElementById('btn-next');
     if (nb) nb.addEventListener('click', function () {
       profile.difficulty = nextDiff; profile.world = S.World.create(nextDiff, worldOpts()); updateCap(); restock(); save();
-      S.game.stop(); campTab = 'go'; mapUI.sel = -1; campMsg = '新的天下，' + D().name + '難度。再一次從涿郡起兵！'; renderCamp();
+      S.game.stop(); campTab = 'go'; mapUI.sel = -1; campMsg = '新的天下，' + D().name + '難度。這次在' + W.node(world().at).name + '起兵！'; renderCamp();
     });
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };

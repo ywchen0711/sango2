@@ -209,13 +209,14 @@
                   zhang: ['elite', null], lu: [null, null], du: [null, null], tao: [null, 'weak'], kong: [null, 'weak'],
                   yao: [null, 'weak'], xie: [null, 'weak'], yellow: ['elite', 'weak'] };
   var RANK = { weak: 0, null: 1, elite: 2, heroes: 3, tyrant: 4 };
-  function rollTraits(mode) {
+  function rollTraits(mode, start, owner) {
+    start = start == null ? BYID.zhuo : start;
     return NODES.map(function (n, i) {
-      if (n[5] === 'player') return null;
+      if (i === start) return null;
       var r = S.random();
-      if (ADJ[BYID.zhuo].indexOf(i) >= 0) return r < 0.4 ? 'weak' : null;   // 起兵地旁邊的城不會太強，開局才打得動
+      if (ADJ[start].indexOf(i) >= 0) return r < 0.4 ? 'weak' : null;   // 起兵地旁邊的城不會太強，開局才打得動
       if (mode === 'history') {
-        var h = HISTORY[n[5]] || [null, null], t = n[6] === 'k' ? h[0] : h[1];
+        var h = HISTORY[owner ? owner[i] : n[5]] || [null, null], t = n[6] === 'k' ? h[0] : h[1];
         if ((n[7] || n[6] === 'p') && RANK[t] < RANK.elite) t = 'elite';   // 有名將坐鎮的城、關隘至少是精銳
         if (r < 0.15 && t !== 'tyrant') t = ['weak', null, 'elite', 'heroes', 'tyrant'][RANK[t] + 1];   // 小小的變數
         return t;
@@ -235,19 +236,34 @@
 
   // ======================= 天下的狀態 =======================
   // opts = { strength: 'history' | 'random', growth: GROWTH_KEYS }
+  // 起兵地：涿郡 (史實) 或隨機一座一般的城 (不含首都、關隘)
+  var STARTS = { random: '隨機', zhuo: '涿郡（史實）' };
+  function pickStart(mode) {
+    if (mode === 'zhuo') return BYID.zhuo;
+    var c = []; NODES.forEach(function (n, i) { if (n[6] !== 'k' && n[6] !== 'p') c.push(i); });
+    return c[Math.floor(S.random() * c.length)];
+  }
+  // opts = { strength: 'history' | 'random', growth: GROWTH_KEYS, start: 'random' | 'zhuo' }
   function create(diff, opts) {
     opts = opts || {};
     var strength = STRENGTH[opts.strength] ? opts.strength : 'random';
+    var startMode = STARTS[opts.start] ? opts.start : 'random', start = pickStart(startMode);
+    var owner = NODES.map(function (n) { return n[5]; }), chief = NODES.map(function (n) { return n[7] || null; });
+    if (start !== BYID.zhuo) {        // 涿郡交給隔壁城最多的勢力 (通常是公孫瓚)
+      var cnt = {}; ADJ[BYID.zhuo].forEach(function (j) { if (owner[j] !== 'player') cnt[owner[j]] = (cnt[owner[j]] || 0) + 1; });
+      owner[BYID.zhuo] = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || 'zan';
+      owner[start] = 'player'; chief[start] = null; chief[BYID.zhuo] = null;
+    }
     return {
-      v: 1, diff: diff || 'normal', turn: 0, at: BYID.zhuo, from: BYID.zhuo,
+      v: 1, diff: diff || 'normal', turn: 0, at: start, from: start, start: startMode,
       strength: strength, growth: GROWTH[opts.growth] ? opts.growth : 'normal',
-      owner: NODES.map(function (n) { return n[5]; }),
-      traits: rollTraits(strength),   // 每座城的強弱 (開局決定)
+      owner: owner,
+      traits: rollTraits(strength, start, NODES.map(function (n) { return n[5]; })),   // 每座城的強弱 (開局決定)
       // 每座城的守將：首都是君主，關隘與指定的城有名將，其他輪流派部將
-      chief: NODES.map(function (n) { return n[7] || null; }),
-      taken: NODES.map(function (n) { return n[5] === 'player'; }),   // 曾經攻下 (首次獎勵只拿一次)
+      chief: chief,
+      taken: owner.map(function (o) { return o === 'player'; }),   // 曾經攻下 (首次獎勵只拿一次)
       fallen: {},                                                      // 被打敗收服 / 戰死的武將
-      threat: null, log: [{ turn: 0, text: '群雄割據，天下大亂。你在涿郡舉兵！' }],
+      threat: null, log: [{ turn: 0, text: '群雄割據，天下大亂。你在' + NODES[start][1] + '舉兵！' }],
       camps: CAMPS.map(function () { return { until: 0, heat: 0, wins: 0 }; })
     };
   }
@@ -849,7 +865,7 @@
     SIG: SIG, defeated: defeated, sigText: sigText, officer: officer,
     fix: fix, campStage: campStage, campCleared: campCleared, campOpen: campOpen, campNear: campNear, campTier: campTier, seeded: seeded,
     officers: officers, officerPreset: officerPreset, army: army, TRAITS: TRAITS, cityTrait: cityTrait,
-    STRENGTH: STRENGTH, GROWTH: GROWTH, GROWTH_KEYS: GROWTH_KEYS,
+    STRENGTH: STRENGTH, GROWTH: GROWTH, GROWTH_KEYS: GROWTH_KEYS, STARTS: STARTS,
     create: create, owned: owned, alive: alive, stage: stage, capture: capture, tick: tick, defender: defender, say: say,
     monthText: monthText, draw: draw, at: at,
     node: function (i) { var n = NODES[i]; return { id: n[0], name: n[1], tier: n[4], kind: n[6], x: px(n[2]), y: py(n[3]) }; }

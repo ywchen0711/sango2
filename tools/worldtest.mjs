@@ -16,7 +16,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 await page.goto('http://local.test/index.html'); await wait(800);
 await page.evaluate(() => localStorage.clear()); await page.reload(); await wait(1000);
-await page.type('#cr-name', '劉備'); await page.click('#cr-random'); await page.click('#cr-ok'); await wait(800);
+// a random start puts the player in one ordinary city, and 涿郡 goes to an AI faction
+const rs = await page.evaluate(() => { const W = Sango.World, out = []; for (let k = 0; k < 30; k++) { const w = W.create('normal', { start: 'random' }); const mine = w.owner.map((o, i) => o === 'player' ? i : -1).filter(i => i >= 0);
+  out.push(mine.length === 1 && mine[0] === w.at && W.NODES[w.at][6] !== 'k' && W.NODES[w.at][6] !== 'p' && w.owner.every(o => W.FACTIONS[o]) && !w.traits[w.at] && W.ADJ[w.at].every(j => !w.traits[j] || w.traits[j] === 'weak')); } return out; });
+ok(rs.every(Boolean), 'random starts: one ordinary player city, every owner valid, neighbours never strong');
+await page.type('#cr-name', '劉備'); await page.click('#cr-random'); await page.select('#cr-start', 'zhuo'); await page.click('#cr-ok'); await wait(800);
 const m0 = await page.evaluate(() => ({ map: !!document.querySelector('#wmap'), side: document.querySelector('#wside')?.textContent.slice(0, 80) }));
 ok(m0.map, 'after creating the general the world map shows — ' + m0.side);
 if (shot) await page.screenshot({ path: shot + '_map.png', fullPage: false });

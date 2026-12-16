@@ -450,6 +450,54 @@
     requestAnimationFrame(frame);
   }
 
+  // ---- 戰鬥中查看敵我武將的詳情 (打開時暫停，關掉後恢復) ----
+  var btnUnits = document.getElementById('btn-units');
+  function unitCard(u) {
+    var army = armies[u.side], sol = u.sol, q = sol ? sol.q : u.quality, kind;
+    if (u.isGeneral) kind = S.t('主將');
+    else if (sol) kind = (S.CLASSES[sol.cls].type === u.type ? S.CLASSES[sol.cls].name : S.UNIT_TYPES[u.type].name);
+    else kind = S.UNIT_TYPES[u.type].name;
+    var skills = u.physSkills.concat(u.magicSkills).map(function (id) {
+      return (S.skillName ? S.skillName(id) : (S.SKILLS[id] || {}).name || id) + (u.skillLv && u.skillLv[id] ? ' Lv' + u.skillLv[id] : '');
+    });
+    var procs = u.isGeneral ? army.procs : u.procs, pl = procs && S.statLines ? S.statLines(procs) : [];
+    var h = '<div class="ucard' + (u.dead ? ' dead' : '') + '"><b class="' + (q ? 'q-' + q : '') + '">' + esc(sol ? S.soldierFullName(sol) : u.name) + '</b> <small>' +
+      (q && S.SOLDIER_QUALITIES[q] ? S.SOLDIER_QUALITIES[q].name + S.t('・') : '') + kind + (u.level ? S.t('・') + 'Lv' + u.level : '') + (u.dead ? S.t('・陣亡') : '') + '</small>';
+    if (u.isGeneral) h += '<br><small>' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + ' ' + army[k]; }).join(S.t('　')) + '</small>';
+    h += '<br><small>' + S.t('兵力 ') + Math.max(0, Math.ceil(u.hp)) + '/' + u.maxHp + S.t('　MP ') + Math.floor(u.mp) + '/' + u.maxMp +
+      S.t('　攻擊 ') + u.atk + S.t('　防禦 ') + u.def + S.t('　智力 ') + u.int + S.t('　精神 ') + u.spr + (u.ranged ? S.t('　射程 ') + u.range : '') + '</small>';
+    if (skills.length) h += '<br><small>' + S.t('技能：') + skills.join(S.t('、')) + '</small>';
+    if (sol && S.soldierAffixLines(sol).length) h += '<br><small class="aff">' + S.t('詞綴：') + S.soldierAffixLines(sol).map(function (a) { return a.line; }).join(S.t('、')) + '</small>';
+    if (pl.length) h += '<br><small class="aff">' + S.t('特效：') + pl.join(S.t('、')) + '</small>';
+    if (sol) {
+      var gear = S.SOLDIER_EQUIP_KEYS.filter(function (k) { return sol.equip && sol.equip[k]; }).map(function (k) {
+        var info = S.itemInfo(sol.equip[k]);
+        return '<span class="q-' + info.q + '">' + esc(info.name) + '</span><span class="muted">（' + info.lines.join(S.t('、')) + '）</span>';
+      });
+      h += '<br><small>' + S.t('裝備：') + (gear.length ? gear.join(S.t('；')) : S.t('無')) + '</small>';
+    }
+    return h + '</div>';
+  }
+  function showUnits() {
+    if (!active || !battle) return;
+    var old = document.getElementById('udetail'); if (old) { old.remove(); return; }
+    var wasRunning = running;
+    running = false; updateUI();
+    var html = '<div class="detail-box"><button class="detail-close" id="udetail-close">' + S.t('✕ 關閉') + '</button><h2>' + S.t('📋 敵我武將') + '</h2><div class="ucols">' +
+      [0, 1].map(function (side) {
+        var list = battle.units.filter(function (u) {
+          if (u.side !== side || u.structure) return false;
+          return !explore || side === 0 || u.isGeneral || u.sol || u.brute;   // 探索模式：敵方只列敵將、武將 (甕城的部隊、流浪武者) 與強敵
+        }).sort(function (a, b) { return (b.isGeneral - a.isGeneral) || (a.dead - b.dead); });
+        return '<section class="ucol side' + side + '"><h3>' + SIDE_NAMES[side] + S.t('・') + esc(armies[side].name) + '</h3>' + list.map(unitCard).join('') + '</section>';
+      }).join('') + '</div></div>';
+    var el = document.createElement('div'); el.id = 'udetail'; el.className = 'detail'; el.innerHTML = html;
+    function close() { el.remove(); if (wasRunning && battle.state !== 'over') { running = true; updateUI(); } }
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.id === 'udetail-close') close(); });
+    document.body.appendChild(el);
+  }
+  btnUnits.addEventListener('click', function () { btnUnits.blur(); showUnits(); });
+
   btnStart.addEventListener('click', toggle);
   btnPause.addEventListener('click', function () { toggle(); btnPause.blur(); });
   // 切到別的分頁 / 視窗縮小：自動暫停
@@ -560,6 +608,7 @@
     else if (e.code === 'KeyR') { if (!e.repeat) doRoar(); }
     else if (stanceByCode[e.code]) setStanceKey(stanceByCode[e.code], true);
     else if (e.code === 'KeyQ') toggleGeneral();
+    else if (e.code === 'KeyI') { var ud = document.getElementById('udetail'); if (ud) ud.querySelector('#udetail-close').click(); else showUnits(); }
     else if (e.code === 'KeyE') { setCommanding(!commanding); updateTactics(); }
     else if (e.code === 'Escape') { cancelAim(); setCommanding(false); hint(''); updateTactics(); }
     else {

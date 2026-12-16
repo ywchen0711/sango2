@@ -252,7 +252,7 @@
       (sk.kind === 'magic' ? magic : phys).push(s.id);
     });
     return {
-      type: C.type, name: S.romanize(sol.name), lv: sol.lv, quality: sol.q,
+      type: C.type, name: S.romanize(sol.name), lv: sol.lv, quality: sol.q, sol: sol,   // sol：戰鬥中查看武將詳情 (裝備、詞綴)
       hp: Math.round(st.hp), mp: Math.round(st.mp), atk: Math.round(st.atk), def: Math.round(st.def),
       int: Math.round(st.int), spr: Math.round(st.spr),
       physSkills: phys, magicSkills: magic, skillLv: skillLv, procs: procs,

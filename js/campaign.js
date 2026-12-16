@@ -440,7 +440,7 @@
     });
     list = list.map(function (i) {
       var st = innerStage(w, i), out = outerStage(st);
-      return { i: i, st: st, outer: out.general, ready: W.ADJ[w.at].indexOf(i) >= 0, brk: breached(w, i),
+      return { i: i, st: st, outer: out.general, outerSt: out, ready: W.ADJ[w.at].indexOf(i) >= 0, brk: breached(w, i),
                threat: !!(w.threat && w.threat.f === w.owner[i]) };
     }).sort(function (a, b) { return (b.ready - a.ready) || (W.node(a.i).tier - W.node(b.i).tier); });
     intelCache = { key: key, list: list };
@@ -462,10 +462,10 @@
     }).join('') + '<small class="muted">數字依序是' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k]; }).join('/') + '；點一下在地圖上選取</small></div>';
   }
   // 守將麾下的武將：職業、等級、能力、技能、裝備
-  function officerList(st) {
+  function officerList(st, title, open) {
     var offs = W.officers(st, S.stageLevels(st, diffKey()), stageIlvl(st.scale));
     if (!offs) return '';
-    return '<details class="offs"><summary>麾下武將 ' + offs.length + ' 位（點開看能力與裝備）</summary>' + offs.map(function (o) {
+    return '<details class="offs"' + (open ? ' open' : '') + '><summary>' + (title || '麾下武將') + ' ' + offs.length + ' 位（點開看能力與裝備）</summary>' + offs.map(function (o) {
       var p = W.officerPreset(o), kind = o.kind !== S.CLASSES[o.cls].type ? unitName(o.kind) : S.CLASSES[o.cls].name;
       return '<div class="off"><b class="q-' + o.q + '">' + esc(S.soldierFullName(o)) + '</b> <small>' + S.SOLDIER_QUALITIES[o.q].name + '・' + kind + '・Lv' + o.lv + '</small>' +
         '<br><small>兵力 ' + p.hp + '　攻擊 ' + p.atk + '　防禦 ' + p.def + '　智力 ' + p.int + '　精神 ' + p.spr + '・技能：' +
@@ -473,13 +473,22 @@
         '<br><small>裝備：' + (S.SOLDIER_EQUIP_KEYS.filter(function (k) { return o.equip[k]; }).map(function (k) { return itemName(o.equip[k]); }).join('、') || '無') + '</small></div>';
     }).join('') + '</details>';
   }
+  // 來犯的敵軍 (我方守城時出場的人)
+  function threatIntel(w) {
+    if (!w.threat) return '';
+    var t = w.threat, st = W.stage(w, t.node, t.f, true), g = st.general;
+    return '<section class="dcard" style="border-left-color:#ff6040"><h3>⚠ ' + facName(t.f) + '軍進攻' + W.node(t.node).name +
+      ' <small>' + (w.at === t.node ? '已兵臨城下' : '還有 ' + t.left + ' 個月') + '</small></h3>' +
+      '<p>守城戰出場：敵將 <b>' + g.name + '</b>　Lv' + st.lv.general + '　' + statText(g) + '</p>' +
+      '<p>敵軍 ' + troopText(st.units) + '　Lv' + st.lv.spear + '</p>' + officerList(st, '來犯的武將', true) + '</section>';
+  }
   // 彈出視窗的完整版 (任何分頁都能打開)
   function showIntel() {
     var old = document.getElementById('detail'); if (old) old.remove();
     var w = world(), list = profile.world ? neighborIntel() : [];
     var h = '<div class="detail-box"><button data-closedetail="1" class="detail-close">✕ 關閉</button><h2>🔍 鄰近敵城武將</h2>' +
       '<p class="muted small">和我軍領地相鄰的敵城（' + W.monthText(w.turn) + '）。攻城要先打倒外圍甕城守將，再攻內城的守將。我軍主將：' + statText(playerArmy()) + '</p>' +
-      (list.length ? '' : '<p>目前沒有相鄰的敵城。</p>') +
+      (list.length ? '' : '<p>目前沒有相鄰的敵城。</p>') + threatIntel(w) +
       list.map(function (r) {
         var n = W.node(r.i), st = r.st, g = st.general, f = st.faction, beaten = (w.beaten || {})[g.name];
         return '<section class="dcard" style="border-left-color:' + S.FACTIONS[f].color + '">' +
@@ -489,8 +498,10 @@
           '<p>守將 <b>' + g.name + '</b>' + (st.named ? ' <small class="q-unique">名將</small>' : '') + (beaten ? ' <small class="muted">（曾被你打敗）</small>' : '') +
             '　Lv' + st.lv.general + '　' + statText(g) + sigLine(g.name) + '</p>' +
           '<p>敵軍 ' + troopText(st.units) + '　Lv' + st.lv.spear + fieldLine(st.field, st.siege) + '</p>' +
-          '<p>① 外圍甕城守將 <b>' + r.outer.name + '</b>　' + statText(r.outer) + '</p>' +
-          officerList(st) +
+          '<h4>① 外圍甕城出場</h4><p>甕城守將 <b>' + r.outer.name + '</b>　' + statText(r.outer) + '</p>' +
+          officerList(r.outerSt, '甕城的武將') +
+          '<h4>② 內城攻城戰出場</h4><p>守將 <b>' + g.name + '</b>，城牆上的箭塔比外圍少一座</p>' +
+          officerList(st, '內城的武將') +
           '<p class="muted small">獎勵 💰 ' + Math.round(st.gold * D().reward) + ' 金 ⭐ ' + Math.round(st.exp * D().reward) + ' 經驗・掉落 iLv' + stageIlvl(st.scale) + '</p>' +
           '<button data-seecity="' + r.i + '">🗺 在地圖上查看</button></section>';
       }).join('') + '</div>';
@@ -995,7 +1006,7 @@
           if (dr.unique) return '<span class="q-unique">' + S.UNIQUES[dr.unique].name + '</span>';
           if (dr.set) return '<span class="q-set">' + S.SET_ITEMS[dr.set].name + '</span>';
           return '<span class="q-' + dr.quality + '">' + S.QUALITIES[dr.quality].name + '裝備</span>';
-        }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>' + officerList(st);
+        }).join('、') : '') + '<br><small class="muted">掉落裝備等級 iLv' + stageIlvl(st.scale) + '（越強的城越高）</small>' + sigLine(st.general.name) + '</p>' + officerList(outerStage(st), '① 甕城的武將') + officerList(st, '② 內城的武將');
       if (adj) {
         // 攻城兩段：① 外圍甕城 (探索大地圖，打倒甕城守將) → ② 內城攻城戰 (破城門)
         h += '<div class="siege-steps"><span class="' + (brk ? 'done' : 'now') + '">① 外圍甕城' + (brk ? ' ✓ 已攻破（還剩 ' + (w.breach.until - w.turn) + ' 個月）' : '') + '</span>' +

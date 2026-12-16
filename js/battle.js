@@ -78,6 +78,7 @@
       this.quality = preset.quality;
       this.skillLv = preset.skillLv || null;
       this.procs = preset.procs || null;
+      this.sol = preset.sol || null;
     }
     if (!this.procs && st.procs) this.procs = st.procs;   // 兵種天生的特效 (刺客的致命一擊)
     this.hp = this.maxHp;

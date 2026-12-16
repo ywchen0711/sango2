@@ -496,3 +496,10 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .dcard .bad { color: #ff8060; }
 .offs { margin: 4px 0 6px; } .offs summary { cursor: pointer; color: #e8c880; }
 .offs .off { padding: 3px 8px; margin: 3px 0; background: rgba(0,0,0,0.15); border-radius: 4px; }
+/* 戰鬥中的敵我武將詳情 */
+.ucols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 760px) { .ucols { grid-template-columns: 1fr; } }
+.ucol h3 { margin: 4px 0 6px; } .ucol.side0 h3 { color: #80b8ff; } .ucol.side1 h3 { color: #ff9070; }
+.ucard { background: rgba(0,0,0,0.18); border-radius: 6px; padding: 5px 9px; margin: 5px 0; font-size: 14px; line-height: 1.45; }
+.ucol.side0 .ucard { border-left: 3px solid #3a78e0; } .ucol.side1 .ucard { border-left: 3px solid #d83828; }
+.ucard.dead { opacity: 0.45; } .ucard .aff { color: #b8d0ff; }

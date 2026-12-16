@@ -303,7 +303,7 @@
                  cavalry: ['cavalry', 'cavalry', 'heavycav', 'horsearcher'], rattan: ['shield'], sorcerer: ['strategist'], assassin: ['halberd'], elephant: ['heavycav'] };
   function officers(st, levels, ilvl) {
     if (st.node == null || !st.units) return null;
-    var tier = NODES[st.node][4], rng = seeded(st.node * 977 + (st.turn || 0) * 61 + (st.defend ? 5 : 0)), keep = S.random, list = [];
+    var tier = NODES[st.node][4], rng = seeded(st.node * 977 + (st.turn || 0) * 61 + (st.defend ? 5 : 0) + (st.outer ? 11 : 0)), keep = S.random, list = [];
     S.random = rng;
     try {
       st.units.forEach(function (kind, k) {

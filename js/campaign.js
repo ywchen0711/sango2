@@ -1536,6 +1536,10 @@
         var back = W.ADJ[t.node].filter(function (j) { return w.owner[j] === 'player'; })[0]; if (back != null) { w.at = w.from = back; lines.push('我軍退守' + W.node(back).name); } }
       else lines.push(site ? '被' + node.name + '的伏兵擊退，空手而回' : camp ? '討伐失敗，退回' + W.node(w.at).name + '重整' : st.outer ? '外圍甕城久攻不下，退回' + W.node(w.at).name + '重整' : '攻勢受挫，退回' + W.node(w.at).name + '重整');
     }
+    if (exploring) {               // 探索地圖上挖到的金子、古碑的經驗 (輸了也帶得走)
+      var found = S.game.getFound(), fg = Math.round(found.gold * (1 + (playerArmy().procs.gf || 0) / 100)), fx = Math.round(found.exp * (1 + expBonus));
+      if (fg || fx) { gold += fg; exp += fx; lines.push('⛏ 探索途中得到' + (fg ? ' 💰 ' + fg + ' 金' : '') + (fx ? ' ⭐ ' + fx + ' 經驗' : '')); }
+    }
     profile.gold += gold;
     profile.exp += exp;
     var outerWin = win && st.outer;

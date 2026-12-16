@@ -52,6 +52,7 @@
 
   function newBattle() {
     renderer.manual = null;
+    S.renderer = renderer;   // 測試用：鏡頭
     battle = S.currentBattle = new S.Battle(armies, { control: [true, false], autoTactics: [chkAutoTac.checked, false],
                                                       levels: levels, explore: explore,
                                                       eliteChance: extra.eliteChance, ilvl: extra.ilvl, mf: extra.mf, df: extra.df, siege: extra.siege, field: extra.field,
@@ -363,6 +364,8 @@
     renderer.hoverChest = mouseTile && active && !aiming && !commanding ? battle.chestAt(mouseTile.x, mouseTile.y) : null;
     var myGeneral = hoverUnit && hoverUnit === battle.generals[humanSide] && canCommand();
     canvas.classList.toggle('pointer', !!renderer.hoverChest || !!myGeneral);
+    var hp = renderer.hoverChest && renderer.hoverChest.poi && renderer.hoverChest.poi !== 'mimic' && S.POIS[renderer.hoverChest.poi];   // 探索點的說明
+    canvas.title = hp ? hp.name + '：' + hp.desc + '（點一下派人過去）' : '';
     canvas.classList.toggle('commanding', commanding);
     canvas.classList.toggle('attack', !!hoverUnit && hoverUnit.side !== humanSide && canCommand() && !aiming);
     setHighlight(hoverUnit ? hoverUnit.id : -1);
@@ -670,6 +673,7 @@
     // 探索模式途中撿到的裝備
     getLoot: function () { return (battle && battle.lootFound) || []; },
     getExpBonus: function () { return (battle && battle.expBonus) || 0; },   // 經驗壇
+    getFound: function () { return { gold: (battle && battle.goldFound) || 0, exp: (battle && battle.expFound) || 0 }; },   // 探索點的金錢、經驗
     getRecruited: function () { return (battle && battle.recruited) || []; },   // 被收服的流浪武者
     isExplore: function () { return !!explore; },
     // 正式開戰

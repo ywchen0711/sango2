@@ -7,8 +7,8 @@
   'use strict';
 
   S.EXPLORE = {
-    COLS: 144,                // 144 x 96 = 13824 格，約為 32 x 22 戰場的 20 倍
-    ROWS: 96,
+    COLS: 180,                // 180 x 120 = 21600 格，約為 32 x 22 戰場的 30 倍
+    ROWS: 120,
     AGGRO: 8,                 // 我軍靠近幾格內，敵營醒來
     CHASE: 13,                // 醒著的敵人追擊範圍
     LEASH: 22,                // 敵人離開營地超過幾格就回營
@@ -20,12 +20,14 @@
     REGEN_SAFE: 7,            // 附近幾格內沒有醒著的敵人才會回復
     HERO_HP: 2,               // 主將是英雄：兵力為一般戰鬥的幾倍
     COHESION: 4,              // 主將移動時，等到一半以上的士兵在幾格內才繼續前進
-    CAMPS: [6, 0.4],          // 敵營數 = 6 + 關卡 × 0.4 (擊破一座敵營有一隊陣亡的士兵歸隊)
+    CAMPS: [8, 0.5],          // 敵營數 = 6 + 關卡 × 0.4 (擊破一座敵營有一隊陣亡的士兵歸隊)
     CAMP_SIZE: [4, 7],        // 每座敵營的士兵數 (會隨關卡增加)
-    CHESTS: 14,               // 寶箱數 (其中 LOOT_CHESTS 個是裝備箱)
-    LOOT_CHESTS: 5,
+    CHESTS: 20,               // 寶箱數 (其中 LOOT_CHESTS 個是裝備箱)
+    LOOT_CHESTS: 7,
+    POIS: 16,                 // 其他探索點：金礦、古碑、兵器架、靈泉、埋寶、寶箱怪 (效果在 tactics.js 的 openPoi)
+    POI_WEIGHTS: [['gold', 3], ['stele', 2], ['rack', 3], ['spring', 2], ['dig', 3], ['mimic', 2]],
     SHRINES: 5,               // 神壇數 (見 elites.js)
-    WANDERERS: [2, 4],        // 流浪武者人數 (打倒後有機率加入)
+    WANDERERS: [3, 5],        // 流浪武者人數 (打倒後有機率加入)
     RECRUIT_CHANCE: { magic: 0.5, rare: 0.35, unique: 0.25 },
     CAVES: [2, 3],            // 洞穴 / 地下迷宮入口數
     REWARD_MULT: 2            // 過關的金錢 / 經驗為一般出征的幾倍
@@ -351,6 +353,20 @@
       if (!q2) break;
       P.take(q2.x, q2.y);
       chests.push({ x: q2.x, y: q2.y, loot: chests.length <= E.LOOT_CHESTS });
+    }
+
+    // 其他探索點 (和寶箱一起放在 chests，用 poi 區分)
+    // 依權重做一袋 (保證各種都有)，再洗牌
+    var poiTot = E.POI_WEIGHTS.reduce(function (a, p) { return a + p[1]; }, 0), nPoi = 0, bag = [];
+    E.POI_WEIGHTS.forEach(function (p) { for (var b = 0; b < Math.round(p[1] / poiTot * E.POIS); b++) bag.push(p[0]); });
+    while (bag.length < E.POIS) bag.push(E.POI_WEIGHTS[bag.length % E.POI_WEIGHTS.length][0]);
+    for (var bi = bag.length - 1; bi > 0; bi--) { var bj = Math.floor(rng() * (bi + 1)), bt = bag[bi]; bag[bi] = bag[bj]; bag[bj] = bt; }
+    while (nPoi < E.POIS) {
+      var q4 = P.spot(rng, chestAvoid.concat(chests.map(function (cc) { return { x: cc.x, y: cc.y, gap: 7 }; })));
+      if (!q4) break;
+      P.take(q4.x, q4.y);
+      chests.push({ x: q4.x, y: q4.y, loot: false, poi: bag[nPoi] });
+      nPoi++;
     }
 
     // 神壇

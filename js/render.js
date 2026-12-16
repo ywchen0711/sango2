@@ -484,6 +484,30 @@
   };
 
   // ---- 寶箱 (上下浮動、閃光)；派去撿的部隊畫一條虛線 ----
+  // 探索點：金礦脈、古碑、兵器架、靈泉、埋寶 (像素小圖，16x16 一格)
+  Renderer.prototype.drawPoi = function (c, time) {
+    var g = this.ctx, T = S.TILE, x = c.x * T, y = c.y * T, tw = Math.floor(time * 3 + c.x) % 4 === 0;
+    function r(col, a, b, w, h) { g.fillStyle = col; g.fillRect(x + a, y + b, w, h); }
+    r('rgba(0,0,0,0.3)', 2, 13, 12, 2);
+    if (c.poi === 'gold') {
+      r('#3a3028', 2, 6, 12, 8); r('#6a5a48', 3, 5, 10, 8); r('#8a7a64', 4, 5, 6, 3);
+      r('#f8d838', 5, 8, 2, 2); r('#f8d838', 9, 7, 2, 1); r('#f8d838', 8, 10, 3, 2); if (tw) r('#fff8c0', 9, 10, 1, 1);
+    } else if (c.poi === 'stele') {
+      r('#2a2a30', 4, 1, 8, 13); r('#9098a0', 5, 2, 6, 11); r('#b8c0c8', 5, 2, 6, 2);
+      r('#505860', 6, 5, 4, 1); r('#505860', 6, 7, 4, 1); r('#505860', 6, 9, 4, 1); r('#505860', 6, 11, 3, 1);
+      r('#605848', 3, 13, 10, 1);
+    } else if (c.poi === 'rack') {
+      r('#4a2a10', 2, 4, 1, 10); r('#4a2a10', 13, 4, 1, 10); r('#7a4a20', 2, 5, 12, 1); r('#7a4a20', 2, 11, 12, 1);
+      r('#c8c8d0', 5, 1, 1, 11); r('#c8c8d0', 4, 1, 3, 1); r('#a05818', 8, 3, 1, 10); r('#d0d0d8', 7, 2, 3, 2); r('#c8c8d0', 11, 2, 1, 10);
+    } else if (c.poi === 'spring') {
+      r('#506070', 1, 7, 14, 7); r('#3a88c8', 2, 8, 12, 5); r('#60b8f0', 3, 8, 10, 2); if (tw) r('#d0f0ff', 5 + (Math.floor(time * 2) % 5), 9, 2, 1);
+    } else if (c.poi === 'dig') {
+      r('#5a3a1a', 2, 8, 12, 6); r('#7a5228', 3, 7, 10, 3); r('#d83020', 5, 9, 1, 1); r('#d83020', 6, 10, 1, 1); r('#d83020', 7, 11, 1, 1);
+      r('#d83020', 7, 9, 1, 1); r('#d83020', 5, 11, 1, 1); r('#9a9aa0', 11, 2, 1, 7); r('#7a5a30', 10, 2, 3, 1);
+    }
+    if (this.hoverChest === c) { g.strokeStyle = '#f8f040'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 15, 15); }
+  };
+
   Renderer.prototype.drawChests = function (battle) {
     var g = this.ctx, T = S.TILE;
     var self = this;
@@ -515,6 +539,7 @@
     });
     battle.chests.forEach(function (c) {
       if (battle.explore && !battle.seen[c.y * battle.cols + c.x]) return;
+      if (c.poi && c.poi !== 'mimic') { self.drawPoi(c, battle.time); return; }   // 寶箱怪長得跟寶箱一樣
       var x = c.x * T, y = c.y * T + Math.round(Math.sin((battle.time - c.born) * 4) * 0.8);
       g.fillStyle = 'rgba(0,0,0,0.3)';
       g.fillRect(x + 3, c.y * T + 13, 10, 2);

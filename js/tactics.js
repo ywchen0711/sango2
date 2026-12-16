@@ -428,6 +428,7 @@
     this.units.forEach(function (o) { if (o.chestGoal === chest) { o.chestGoal = null; o.chestForced = false; } });
     var army = this.armies[u.side];
     var self = this;
+    if (chest.poi) { if (u.side === 0) this.openPoi(u, chest); return; }
     if (chest.loot) {               // 探索模式的裝備箱
       var item = chest.quality ? S.makeItem({ ilvl: this.explore.ilvl, mf: this.mf, quality: chest.quality }) : S.rollLoot(this.explore.ilvl, this.mf);
       var info = S.itemInfo(item), color = S.QUALITIES[info.q].color;
@@ -454,6 +455,61 @@
       this.applyDamage(u, Math.max(1, Math.round(u.maxHp * it.damage)), it.color);
       if (!u.dead && it.stun) this.addBuff(u, { kind: 'stun', t: it.stun });
     }
+  };
+
+  // ---- 探索地圖的其他探索點 ----
+  S.POIS = {
+    gold:   { name: '金礦脈', color: '#f8d838', desc: '挖到金子（結算時加進金錢）' },
+    stele:  { name: '古碑', color: '#c0c8d0', desc: '讀懂碑文，獲得經驗（結算時加進經驗）' },
+    rack:   { name: '兵器架', color: '#d09060', desc: '前人留下的兵器，必得一件魔法以上的裝備' },
+    spring: { name: '靈泉', color: '#60c8ff', desc: '全軍兵力回復 60%、MP 全滿' },
+    dig:    { name: '埋藏的寶物', color: '#e07040', desc: '挖挖看：可能是金子、裝備，也可能是機關' },
+    mimic:  { name: '寶箱', color: '#f8d838', desc: '寶箱…？' }
+  };
+  B.openPoi = function (u, chest) {
+    var ilvl = this.explore.ilvl, rng = this.rng, self = this, P = S.POIS[chest.poi];
+    function item(q) {
+      var it = S.makeItem({ ilvl: ilvl, mf: self.mf, quality: q }), info = S.itemInfo(it), color = S.QUALITIES[info.q].color;
+      self.lootFound.push(it); self.addText(u, info.name, color, 1.6, -0.6); self.addBurst(u, color);
+      self.notify(u.name + ' 在' + P.name + '找到【' + S.QUALITIES[info.q].name + '】' + info.name, color); self.sound('loot_' + info.q, u);
+    }
+    function gold(n) { self.goldFound += n; self.addText(u, '+' + n + ' 金', '#f8d838', 1.4, -0.6); self.notify(u.name + ' 在' + P.name + '挖到 ' + n + ' 金', '#f8d838'); self.sound('chest', u); }
+    var kind = chest.poi;
+    if (kind === 'gold') gold(Math.round((40 + 18 * ilvl) * (0.8 + rng() * 0.6)));
+    else if (kind === 'stele') {
+      var xp = Math.round((50 + 25 * ilvl) * (0.8 + rng() * 0.6));
+      this.expFound += xp; this.addText(u, '+' + xp + ' 經驗', '#a0e0ff', 1.4, -0.6); this.notify(u.name + ' 讀懂了古碑上的兵法：經驗 +' + xp, '#a0e0ff'); this.sound('shrine', u);
+    } else if (kind === 'rack') item(rng() < 0.35 ? 'rare' : 'magic');
+    else if (kind === 'spring') {
+      this.fighters(0).forEach(function (a) { self.heal(a, a.maxHp * 0.6); a.mp = a.maxMp; });
+      this.addBurst(u, P.color); this.notify('全軍喝了靈泉：兵力回復、MP 全滿', P.color); this.sound('shrine', u);
+    } else if (kind === 'dig') {
+      var r = rng();
+      if (r < 0.45) gold(Math.round((60 + 25 * ilvl) * (0.8 + rng() * 0.6)));
+      else if (r < 0.8) item(rng() < 0.3 ? 'rare' : 'magic');
+      else {
+        this.addBurst(u, '#ff6020', 'boom'); this.applyDamage(u, Math.max(1, Math.round(u.maxHp * 0.25)), '#ff6020');
+        this.notify(u.name + ' 挖到機關，被炸傷了！', '#ff6020'); this.sound('boom', u);
+      }
+    } else if (kind === 'mimic') this.springMimic(u, chest);
+  };
+  // 寶箱怪：其實是埋伏的敵兵，從四周殺出 (一隊是精英)，全部打倒會掉一件裝備
+  B.springMimic = function (u, chest) {
+    var n = 3 + Math.floor(this.explore.ilvl / 6), types = ['spear', 'archer', 'cavalry', 'spear'], camp = 5000 + (this.mimics = (this.mimics || 0) + 1), made = 0;
+    for (var r = 1; r <= 3 && made < n; r++) for (var dx = -r; dx <= r && made < n; dx++) for (var dy = -r; dy <= r && made < n; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      var x = chest.x + dx, y = chest.y + dy;
+      if (x < 0 || y < 0 || x >= this.cols || y >= this.rows || !this.isFree(x, y, null)) continue;
+      var e = this.addUnit(1, types[made % types.length], x, y, this.armies[1], null);
+      e.area = this.area; e.camp = camp; e.awake = true; e.engaged = true;
+      if (made === 0) this.makeElite(e, S.rollEliteAffixes(this.rng));
+      this.campLeft[camp] = (this.campLeft[camp] || 0) + 1;
+      made++;
+    }
+    this.order = this.units.map(function (o, i) { return i; });
+    this.addBurst(u, '#ff4040', 'boom');
+    this.notify('是陷阱！寶箱裡跳出 ' + made + ' 隊伏兵！全部打倒就能拿到他們的寶物', '#ff5040');
+    this.sound('bossAlert', u);
   };
 
   B.heal = function (u, amt) {

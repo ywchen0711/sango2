@@ -162,6 +162,7 @@
     this.mf = opts.mf || 0;       // 尋寶 % (裝備的中綴)：戰鬥中掉落的裝備品質更好
     this.df = opts.df || 0;       // 掉寶率 %：敵營多掉一件、野獸更常掉寶
     this.lootFound = [];          // 這場戰鬥撿到的裝備 (精英掉落、探索的寶箱 / 敵營 / 神壇)
+    this.goldFound = 0; this.expFound = 0;   // 探索點挖到的金錢、古碑的經驗 (結算時加進進度)
     this.recruited = [];          // 被收服、願意加入的流浪武者 (soldiers.js 的士兵物件)
     this.sfx = [];                // 音效事件 { n: 名稱, x, y }，由 main.js 取出播放 (Node 模擬時沒人取，會被截斷)
     this.initEvents(opts);
@@ -242,7 +243,7 @@
     this.areas.forEach(function (a) {
       a.shrines = (a.src.shrines || []).map(function (sh) { return { x: sh.x, y: sh.y, type: sh.type, used: false }; });
       a.chests = (a.src.chests || []).map(function (c, i) {
-        return { id: i, x: c.x, y: c.y, loot: c.loot, quality: c.quality || null, item: c.loot ? 'loot' : self.rollChestItem(), open: true, born: 0 };
+        return { id: i, x: c.x, y: c.y, loot: c.loot, poi: c.poi || null, quality: c.quality || null, item: c.loot ? 'loot' : c.poi ? 'poi' : self.rollChestItem(), open: true, born: 0 };
       });
     });
     this.useArea(0);

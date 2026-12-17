@@ -1031,7 +1031,9 @@
     var skLv = (u.skillLv && skId && u.skillLv[skId]) || 1;   // 士兵的技能等級：威力 +6% / 級、發動率 +0.5% / 級
     var skill = null, wise = u.cls === 'strategist';             // 謀士奇謀：發動率 ×2、耗 MP −30%
     var cost = sk ? Math.round(sk.mp * (wise ? 0.7 : 1)) : 0;
-    if (sk && u.mp >= cost && this.rng() < (S.SKILL_CHANCE + 0.005 * (skLv - 1)) * (wise ? 2 : 1) * (u.pk && u.pk.veteran ? 1.3 : 1)) {   // 特性老練
+    var skp = (u.procs && u.procs.skill) || 0;                    // 詞綴「特技發動率」
+    if (sk && u.findBuff('silence')) sk = null;                    // 被封咒：不能發動特技
+    if (sk && u.mp >= cost && this.rng() < (S.SKILL_CHANCE + 0.005 * (skLv - 1)) * (wise ? 2 : 1) * (u.pk && u.pk.veteran ? 1.3 : 1) * (1 + skp / 100)) {   // 特性老練
       if (sk.support) {
         u.skillMul = 1 + 0.06 * (skLv - 1);
         if (this.castSupport(u, sk)) { u.mp -= cost; this.countSkill(sk); u.charged = false; return; }
@@ -1104,6 +1106,7 @@
       for (var h = 0; h < (sk.hits || 1) && !t.dead; h++) {
         var ignore = Math.min(0.9, (sk.ignoreDef || 0) + (procs && !hit.magic ? procs.pierce / 100 : 0) + (hit.ranged && u.cls === 'crossbow' ? 0.4 : 0));   // 弩兵破甲
         var dmg = this.calcDamage(u, t, hit.magic, power, ignore);
+        if (sk.execute2 && t.hp < t.maxHp * sk.execute2.below) { dmg = Math.round(dmg * sk.execute2.mul); if (h === 0) this.addText(t, S.t('收割!'), '#ff4040', 0.9, -1.0); }
         if (t !== e) dmg = Math.max(1, Math.round(dmg * this.aoeMul(t) * (sk.area ? 1 : 0.5)));   // 範圍波及 (散開陣型減半；戰象踩踏只有一半)
         if (hit.ranged) dmg = Math.max(1, Math.round(dmg * (this.terrainAt(t.x, t.y).rangedDef || 1) * this.shieldMul(t)));   // 森林擋箭、盾兵擋箭
         if (!hit.magic && u.cls === 'spear' && S.baseType(t.type) === 'cavalry') dmg = Math.round(dmg * 1.4);              // 長槍兵拒馬
@@ -1145,6 +1148,25 @@
         this.addBuff(t, { kind: 'stat', stat: sk.debuff.stat, mul: sk.debuff.mul, t: sk.debuff.dur });
         this.addText(t, sk.debuff.label, '#80b0ff', 0.9, -0.4);
       }
+      if (sk.debuffs) for (var di = 0; di < sk.debuffs.length; di++) {
+        var dbf = sk.debuffs[di];
+        this.addBuff(t, { kind: 'stat', stat: dbf.stat, mul: dbf.mul, t: dbf.dur });
+        if (t === e) this.addText(t, dbf.label, '#80b0ff', 0.9, -0.4 - di * 0.3);
+      }
+      if (sk.bleed && !t.structure) {
+        this.addBuff(t, { kind: 'bleed', dps: Math.max(1, Math.round(t.maxHp * (t.isGeneral ? 0.01 : 0.02))), t: sk.bleed, tick: 1 });
+        this.addText(t, S.t('流血'), '#ff5050', 0.9, -0.4);
+      }
+      if (sk.silence && !t.structure) {
+        this.addBuff(t, { kind: 'silence', t: sk.silence });
+        this.addText(t, S.t('封咒'), '#8080ff', 0.9, -0.4);
+      }
+      if (sk.mpBurn && t === e && t.mp > 0) {                     // 散魔：打散 MP，散掉的量變成額外傷害
+        var lost = Math.min(t.mp, sk.mpBurn);
+        t.mp -= lost;
+        this.applyDamage(t, Math.max(1, Math.round(lost)), '#60c0ff');
+        if (t.dead) continue;
+      }
       if (sk.burn) this.applyBurn(u, t, sk.burn);
       if (sk.stun) {
         this.addBuff(t, { kind: 'stun', t: sk.stun });
@@ -1180,6 +1202,10 @@
         from = next;
       }
     }
+    if (sk.selfBuff && !u.dead) {                               // 怒吼：自己獲得增益
+      this.addBuff(u, { kind: 'stat', stat: sk.selfBuff.stat, mul: sk.selfBuff.mul, t: sk.selfBuff.dur });
+      this.addText(u, sk.selfBuff.label, sk.color || '#ff8040', 0.9, -0.8);
+    }
     if (sk.drain && drained && !u.dead) {                       // 吸魂：傷害的一部分回復自己
       var back = Math.round(drained * sk.drain);
       u.hp = Math.min(u.maxHp, u.hp + back);
@@ -1205,7 +1231,7 @@
       this.addText(best, '+' + amt, '#60ff90', 0.9);
       this.addBurst(best, sk.color);
     } else if (sk.cleanse) {                                     // 淨化：解除負面狀態並回復一點兵力
-      var bad = { burn: 1, bleed: 1, slow: 1, stun: 1 };
+      var bad = { burn: 1, bleed: 1, slow: 1, stun: 1, silence: 1 };
       var list = allies.filter(function (a) {
         return cheb(a.x, a.y, u.x, u.y) <= sk.radius &&
           (a.hp < a.maxHp * 0.85 || a.buffs.some(function (bf) { return bad[bf.kind] || (bf.kind === 'stat' && bf.mul < 1); }));
@@ -1220,6 +1246,20 @@
         self.addBurst(a, sk.color);
       });
       this.sound('heal', u);
+    } else if (sk.regen || sk.haste) {                           // 春風 (持續回復) / 疾風 (加速)
+      var kind = sk.regen ? 'regen' : 'haste';
+      var near = allies.filter(function (a) {
+        return cheb(a.x, a.y, u.x, u.y) <= sk.radius && !a.findBuff(kind) && (kind === 'haste' || a.hp < a.maxHp * 0.85);
+      });
+      if (near.length < 2) return false;
+      this.zone(u, sk.radius, sk.color);
+      var hps = sk.regen ? Math.max(1, Math.round(u.stat('int') * sk.regen.ratio * (u.skillMul || 1))) : 0;
+      near.forEach(function (a) {
+        if (sk.regen) self.addBuff(a, { kind: 'regen', hps: hps, t: sk.regen.dur, tick: 1 });
+        else self.addBuff(a, { kind: 'haste', mul: sk.haste.mul, t: sk.haste.dur });
+        self.addBurst(a, sk.color);
+      });
+      this.sound(sk.regen ? 'heal' : 'rally', u);
     } else if (sk.buff) {
       var targets = allies.filter(function (a) {
         return cheb(a.x, a.y, u.x, u.y) <= sk.radius && a.stacks(sk.buff.stat) < S.BUFF_STACKS;
@@ -1334,7 +1374,7 @@
   Battle.prototype.applyBurn = function (u, t, burn) {
     var w = S.WEATHER[this.weather];
     if (w.noBurn) return;
-    var dps = Math.max(1, Math.round(u.stat('int') * burn.ratio));
+    var dps = Math.max(1, Math.round(u.stat(burn.from || 'int') * burn.ratio));   // 毒箭依攻擊
     this.addBuff(t, { kind: 'burn', dps: dps, t: burn.dur + (w.burnBonus || 0), tick: 1 });
   };
 
@@ -1346,6 +1386,10 @@
       if (b.kind === 'burn' || b.kind === 'bleed') {
         b.tick -= dt;
         if (b.tick <= 0) { b.tick += 1; this.applyDamage(u, b.dps, b.kind === 'bleed' ? '#ff5050' : '#ff9040'); }
+      } else if (b.kind === 'regen') {                             // 春風：每秒回復兵力
+        b.tick -= dt;
+        if (b.tick <= 0 && u.hp < u.maxHp) { b.tick += 1; var rg = Math.min(b.hps, u.maxHp - u.hp); u.hp += rg; this.addText(u, '+' + Math.round(rg), '#80ffb0', 0.7); }
+        else if (b.tick <= 0) b.tick += 1;
       }
       if (b.t <= 0 && !u.dead) u.buffs.splice(i, 1);
     }

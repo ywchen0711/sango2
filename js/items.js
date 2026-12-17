@@ -241,7 +241,7 @@
                  'mleech', 'crush', 'wound', 'thorns', 'dr', 'hpk', 'df', 'mpr', 'xf', 'march'];
   // 特效上限 (主將與士兵共用)：避免疊到無敵
   S.PROC_CAP = { burn: 75, stun: 40, slow: 75, leech: 30, crit: 60, pierce: 70, cdr: 50, mf: 300, gf: 300,
-                 mleech: 40, crush: 40, wound: 60, thorns: 60, dr: 40, hpk: 20, df: 200, mpr: 200, xf: 200, march: 40 };
+                 mleech: 40, crush: 40, wound: 60, thorns: 60, dr: 40, hpk: 20, skill: 80, df: 200, mpr: 200, xf: 200, march: 40 };
   // 估價：每點能力值多少金
   var PRICE = { hp: 25, war: 50, int: 40, lead: 40, command: 250, troops: 70, speed: 15,
                 burn: 12, stun: 30, slow: 10, leech: 35, crit: 30, pierce: 15, cdr: 20, mf: 8, gf: 4,

@@ -13,24 +13,25 @@
   // ---- 職業：三個兵種各三種 (沿用兵種的外觀與相剋)；mul 為能力倍率，pool 為技能池 ----
   S.CLASSES = {
     spear:       { name: S.t('長槍兵'), type: 'spear',   price: 100, mul: {},
-                   pool: ['charge', 'pierce', 'sweep', 'double', 'rally', 'ironwall', 'vigor', 'triple', 'knockStrike'] },
+                   pool: ['charge', 'pierce', 'sweep', 'double', 'rally', 'ironwall', 'vigor', 'triple', 'knockStrike', 'whirl', 'warcry', 'rend', 'tenacity'] },
     shield:      { name: S.t('盾兵'),   type: 'spear',   price: 120, mul: { hp: 1.2, atk: 0.75, def: 1.5, spr: 1.2 },
-                   pool: ['sweep', 'ironwall', 'vigor', 'rally', 'heal', 'pierce', 'shieldBash', 'guardian', 'cleanse'] },
+                   pool: ['sweep', 'ironwall', 'vigor', 'rally', 'heal', 'pierce', 'shieldBash', 'guardian', 'cleanse', 'stomp', 'calmMind', 'tenacity', 'spring'] },
     halberd:     { name: S.t('戟兵'),   type: 'spear',   price: 130, mul: { atk: 1.25, def: 0.85, hp: 1.05 },
-                   pool: ['sweep', 'double', 'charge', 'pierce', 'swift', 'vigor', 'triple', 'execute', 'knockStrike'] },
+                   pool: ['sweep', 'double', 'charge', 'pierce', 'swift', 'vigor', 'triple', 'execute', 'knockStrike', 'whirl', 'reap', 'rend', 'breakArmy', 'precise'] },
     archer:      { name: S.t('弓手'),   type: 'archer',  price: 120, mul: {}, range: 5,
-                   pool: ['double', 'pierce', 'sharpshoot', 'swift', 'fire', 'thunder', 'arrowRain', 'ice', 'chainBolt'] },
+                   pool: ['double', 'pierce', 'sharpshoot', 'swift', 'fire', 'thunder', 'arrowRain', 'ice', 'chainBolt', 'snipe', 'venomShot', 'precise', 'gale'] },
     crossbow:    { name: S.t('弩兵'),   type: 'archer',  price: 140, mul: { atk: 1.35, hp: 0.95 }, attackMul: 1.25,
-                   pool: ['pierce', 'sharpshoot', 'double', 'vigor', 'confuse', 'ironwall', 'arrowRain', 'execute', 'curse'] },
+                   pool: ['pierce', 'sharpshoot', 'double', 'vigor', 'confuse', 'ironwall', 'arrowRain', 'execute', 'curse', 'snipe', 'venomShot', 'reap', 'seal'] },
     strategist:  { name: S.t('謀士'),   type: 'archer',  price: 160, mul: { atk: 0.6, int: 1.8, spr: 1.4, mp: 1.6, hp: 0.85 },
                    pool: ['fire', 'thunder', 'confuse', 'heal', 'rally', 'sharpshoot', 'ice', 'poison', 'drain', 'meteor', 'guardian', 'focus',
-                           'chainBolt', 'quake', 'blizzard', 'curse', 'cleanse'] },
+                           'chainBolt', 'quake', 'blizzard', 'curse', 'cleanse', 'dragonFire', 'judgment', 'seal', 'weaken', 'manaBurn',
+                           'spring', 'gale', 'calmMind', 'meditate', 'insight'] },
     cavalry:     { name: S.t('騎兵'),   type: 'cavalry', price: 150, mul: {},
-                   pool: ['charge', 'double', 'swift', 'sweep', 'confuse', 'vigor', 'knockStrike', 'execute'] },
+                   pool: ['charge', 'double', 'swift', 'sweep', 'confuse', 'vigor', 'knockStrike', 'execute', 'reap', 'warcry', 'rend', 'gale'] },
     heavycav:    { name: S.t('重騎'),   type: 'cavalry', price: 190, mul: { hp: 1.25, def: 1.35, atk: 1.1 }, moveMul: 1.2,
-                   pool: ['charge', 'sweep', 'ironwall', 'vigor', 'pierce', 'rally', 'knockStrike', 'shieldBash', 'quake'] },
+                   pool: ['charge', 'sweep', 'ironwall', 'vigor', 'pierce', 'rally', 'knockStrike', 'shieldBash', 'quake', 'stomp', 'breakArmy', 'warcry', 'tenacity'] },
     horsearcher: { name: S.t('弓騎'),   type: 'cavalry', price: 180, mul: { atk: 0.85, hp: 0.9 }, ranged: true, range: 3,
-                   pool: ['double', 'pierce', 'sharpshoot', 'swift', 'charge', 'fire', 'arrowRain', 'triple'] }
+                   pool: ['double', 'pierce', 'sharpshoot', 'swift', 'charge', 'fire', 'arrowRain', 'triple', 'venomShot', 'snipe', 'precise', 'gale'] }
   };
   S.CLASS_KEYS = Object.keys(S.CLASSES);
   // ---- 職業專屬能力 (戰鬥規則在 battle.js，依 u.cls 判斷) ----
@@ -53,9 +54,18 @@
     ironwall:   { name: S.t('鐵壁'), desc: S.t('防禦 +3% / 級') },
     vigor:      { name: S.t('強健'), desc: S.t('兵力 +3% / 級') },
     swift:      { name: S.t('疾攻'), desc: S.t('攻擊間隔 -2% / 級') },
-    sharpshoot: { name: S.t('神射'), desc: S.t('攻擊 +2% / 級，5 級起射程 +1') }
+    sharpshoot: { name: S.t('神射'), desc: S.t('攻擊 +2% / 級，5 級起射程 +1') },
+    meditate:   { name: S.t('冥想'), desc: S.t('MP +4% / 級，智力 +1% / 級') },
+    precise:    { name: S.t('精準'), desc: S.t('致命一擊 +1% / 級') },
+    tenacity:   { name: S.t('金鐘'), desc: S.t('物理減傷 +1% / 級') },
+    insight:    { name: S.t('慧眼'), desc: S.t('特技發動率 +3% / 級') }
   };
   S.SKILL_MAX = 10;
+  // 被動技能的效果 (每級)：soldierStats 依此加成
+  S.PASSIVE_FX = {
+    ironwall: { defPct: 3 }, vigor: { hpPct: 3 }, swift: { swiftPct: 2 }, sharpshoot: { atkPct: 2 },
+    meditate: { mpPct: 4, intPct: 1 }, precise: { crit: 1 }, tenacity: { dr: 1 }, insight: { skill: 3 }
+  };
   S.skillName = function (id) { return (S.SKILLS[id] || S.PASSIVES[id]).name; };
   S.skillDesc = function (id, lv) {
     if (S.PASSIVES[id]) return S.PASSIVES[id].desc;
@@ -78,7 +88,10 @@
       atkPct: { label: S.t('攻擊'), unit: '%', tiers: [[S.t('勇猛'), 1, 5, 9], [S.t('驍勇'), 8, 10, 16], [S.t('無畏'), 18, 17, 25]] },
       hpPct:  { label: S.t('兵力'), unit: '%', tiers: [[S.t('強壯'), 1, 6, 10], [S.t('魁梧'), 8, 11, 18], [S.t('金剛'), 18, 19, 28]] },
       defPct: { label: S.t('防禦'), unit: '%', tiers: [[S.t('堅毅'), 1, 5, 9], [S.t('剛毅'), 8, 10, 16], [S.t('不動'), 18, 17, 25]] },
-      intPct: { label: S.t('智力'), unit: '%', tiers: [[S.t('聰穎'), 1, 6, 10], [S.t('博學'), 8, 11, 18], [S.t('神機'), 18, 19, 28]] }
+      intPct: { label: S.t('智力'), unit: '%', tiers: [[S.t('聰穎'), 1, 6, 10], [S.t('博學'), 8, 11, 18], [S.t('神機'), 18, 19, 28]] },
+      sprPct: { label: S.t('精神'), unit: '%', tiers: [[S.t('沉著'), 1, 6, 10], [S.t('明鏡'), 8, 11, 18], [S.t('天心'), 18, 19, 28]] },
+      mpPct:  { label: S.t('MP'), unit: '%', tiers: [[S.t('靈慧'), 2, 10, 18], [S.t('通玄'), 9, 19, 30], [S.t('仙骨'), 18, 31, 45]] },
+      allPct: { label: S.t('全能力'), unit: '%', tiers: [[S.t('英傑'), 6, 3, 5], [S.t('無雙'), 18, 6, 9]] }
     },
     infix: {
       crit:     { label: S.t('致命一擊'), unit: '%', tiers: [[S.t('狂戰'), 3, 5, 9], [S.t('戰狂'), 15, 10, 15]] },
@@ -88,13 +101,22 @@
       swiftPct: { label: S.t('攻擊速度'), unit: '%', tiers: [[S.t('疾風'), 3, 6, 10], [S.t('神速'), 15, 11, 18]] },
       crush:    { label: S.t('粉碎一擊'), unit: '%', tiers: [[S.t('碎骨'), 6, 3, 6], [S.t('粉碎'), 16, 7, 10]] },
       thorns:   { label: S.t('荊棘反彈'), unit: '%', tiers: [[S.t('荊棘'), 4, 8, 15], [S.t('鐵荊'), 16, 16, 25]] },
-      wound:    { label: S.t('撕裂傷口'), unit: '%', tiers: [[S.t('撕裂'), 4, 8, 15], [S.t('裂魂'), 16, 16, 24]] }
+      wound:    { label: S.t('撕裂傷口'), unit: '%', tiers: [[S.t('撕裂'), 4, 8, 15], [S.t('裂魂'), 16, 16, 24]] },
+      pierce:   { label: S.t('穿甲'), unit: '%', tiers: [[S.t('鋒銳'), 3, 6, 12], [S.t('穿雲'), 15, 13, 20]] },
+      slow:     { label: S.t('機率緩速'), unit: '%', tiers: [[S.t('寒霜'), 3, 8, 15], [S.t('冰魄'), 15, 16, 25]] },
+      mleech:   { label: S.t('吸魔'), unit: '%', tiers: [[S.t('噬魂'), 4, 3, 6], [S.t('攝魄'), 16, 7, 10]] },
+      dr:       { label: S.t('物理減傷'), unit: '%', tiers: [[S.t('鐵骨'), 5, 4, 7], [S.t('金身'), 16, 8, 12]] },
+      hpk:      { label: S.t('擊潰回復'), unit: '%', tiers: [[S.t('凱歌'), 6, 3, 5], [S.t('浴血'), 16, 6, 9]] },
+      skill:    { label: S.t('特技發動率'), unit: '%', tiers: [[S.t('奇才'), 4, 8, 14], [S.t('鬼才'), 16, 15, 25]] }
     },
     suffix: {
       atk: { label: S.t('攻擊'), unit: '', tiers: [[S.t('豪力'), 1, 1, 2], [S.t('勇武'), 8, 3, 4], [S.t('霸王'), 18, 5, 7]] },
       def: { label: S.t('防禦'), unit: '', tiers: [[S.t('鐵壁'), 1, 1, 2], [S.t('金城'), 8, 3, 4], [S.t('磐石'), 18, 5, 7]] },
       hp:  { label: S.t('兵力'), unit: '', tiers: [[S.t('長命'), 1, 10, 20], [S.t('不死'), 8, 21, 35], [S.t('神魂'), 18, 36, 55]] },
-      spr: { label: S.t('精神'), unit: '', tiers: [[S.t('赤心'), 1, 1, 2], [S.t('壯志'), 8, 3, 4], [S.t('英魄'), 18, 5, 7]] }
+      spr: { label: S.t('精神'), unit: '', tiers: [[S.t('赤心'), 1, 1, 2], [S.t('壯志'), 8, 3, 4], [S.t('英魄'), 18, 5, 7]] },
+      int: { label: S.t('智力'), unit: '', tiers: [[S.t('睿智'), 1, 1, 2], [S.t('明哲'), 8, 3, 4], [S.t('臥龍'), 18, 5, 7]] },
+      mp:  { label: S.t('MP'), unit: '', tiers: [[S.t('靈泉'), 1, 5, 10], [S.t('法海'), 8, 11, 18], [S.t('天機'), 18, 19, 28]] },
+      move:{ label: S.t('移動速度'), unit: '%', tiers: [[S.t('追風'), 3, 4, 7], [S.t('赤兔'), 15, 8, 12]] }
     }
   };
   var EPITHETS = ['破軍', '血月', '蒼狼', '赤霄', '玄武', '蒼穹', '鬼哭', '龍吟', '天狼', '斷魂', '幽冥', '狂龍', '孤星', '飛燕'];
@@ -200,14 +222,16 @@
     });
     if (sol.q === 'unique') {
       var b = S.UNIQUE_SOLDIERS[sol.uid].bonus;
-      Object.keys(b).forEach(function (k) { lines.push({ group: 'unique', name: S.t('傳說'), line: bonusLabel(k) + ' +' + b[k] + (/Pct$|crit|leech|burn|stun|crush|thorns|wound|mleech|dr|hpk/.test(k) ? '%' : '') }); });
+      Object.keys(b).forEach(function (k) { lines.push({ group: 'unique', name: S.t('傳說'), line: bonusLabel(k) + ' +' + b[k] + (/Pct$|crit|leech|burn|stun|crush|thorns|wound|mleech|dr|hpk|skill|pierce|slow|move/.test(k) ? '%' : '') }); });
     }
     return lines;
   };
   function bonusLabel(k) {
     return { hpPct: S.t('兵力'), atkPct: S.t('攻擊'), defPct: S.t('防禦'), intPct: S.t('智力'), sprPct: S.t('精神'), swiftPct: S.t('攻擊速度'),
              atk: S.t('攻擊'), def: S.t('防禦'), hp: S.t('兵力'), spr: S.t('精神'), crit: S.t('致命一擊'), leech: S.t('吸血'), burn: S.t('機率燃燒'), stun: S.t('機率混亂'),
-             crush: S.t('粉碎一擊'), thorns: S.t('荊棘反彈'), wound: S.t('撕裂傷口'), mleech: S.t('吸魔'), dr: S.t('物理減傷'), hpk: S.t('擊潰回復') }[k] || k;
+             crush: S.t('粉碎一擊'), thorns: S.t('荊棘反彈'), wound: S.t('撕裂傷口'), mleech: S.t('吸魔'), dr: S.t('物理減傷'), hpk: S.t('擊潰回復'),
+             mpPct: 'MP', mp: 'MP', int: S.t('智力'), allPct: S.t('全能力'), skill: S.t('特技發動率'), pierce: S.t('穿甲'), slow: S.t('機率緩速'),
+             move: S.t('移動速度') }[k] || k;
   }
 
   // 等級提升的費用 (每個士兵各自升級；約為以前「兵種等級」的三分之一，因為以前一次升一整個兵種)
@@ -226,28 +250,27 @@
     var st = {};
     ['hp', 'mp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = T[k] * (C.mul[k] || 1) * Q.mul * lvMul; });
     var base = { hp: st.hp, mp: st.mp, atk: st.atk, def: st.def, int: st.int, spr: st.spr };   // 基礎：職業 × 品質 × 等級
-    var pct = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 };
+    var pct = { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat = { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 };
     // 各來源的加成 (顯示「基礎 → 加成後」用)：詞綴 / 技能 / 特性 / 裝備
     var parts = {}, src = 'aff';
-    ['aff', 'skill', 'perk', 'gear'].forEach(function (k) { parts[k] = { pct: { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat: { hp: 0, atk: 0, def: 0, int: 0, spr: 0 } }; });
-    var procs = { crit: 0, leech: 0, burn: 0, stun: 0, slow: 0, pierce: 0, mleech: 0, crush: 0, wound: 0, thorns: 0, dr: 0, hpk: 0 }, swift = 0, moveMul = C.moveMul || 1, rangeBonus = 0;
+    ['aff', 'skill', 'perk', 'gear'].forEach(function (k) { parts[k] = { pct: { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat: { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 } }; });
+    var procs = { crit: 0, leech: 0, burn: 0, stun: 0, slow: 0, pierce: 0, mleech: 0, crush: 0, wound: 0, thorns: 0, dr: 0, hpk: 0, skill: 0 }, swift = 0, moveMul = C.moveMul || 1, rangeBonus = 0;
     function addBonus(k, v) {
-      var m = /^(hp|atk|def|int|spr)Pct$/.exec(k);
+      var m = /^(hp|mp|atk|def|int|spr)Pct$/.exec(k);
+      if (k === 'allPct') { ['hp', 'atk', 'def', 'int', 'spr'].forEach(function (s2) { addBonus(s2 + 'Pct', v); }); return; }
+      if (k === 'move') { moveMul /= 1 + v / 100; return; }
       if (m) { pct[m[1]] += v; parts[src].pct[m[1]] += v; }
       else if (flat[k] != null) { flat[k] += v; parts[src].flat[k] += v; }
       else if (procs[k] != null) procs[k] += v;
       else if (k === 'swiftPct') swift += v;
     }
     (sol.affixes || []).forEach(function (a) { addBonus(a.k, a.v); });
-    var mpPct = 0;
     src = 'perk';
     (sol.perks || []).forEach(function (k) {   // 個人特性的能力加成
       var ps = S.PERKS && S.PERKS[k] && S.PERKS[k].stat;
       if (!ps) return;
       Object.keys(ps).forEach(function (sk) {
-        if (sk === 'move') moveMul /= 1 + ps[sk] / 100;
-        else if (sk === 'mpPct') { mpPct += ps[sk]; parts.perk.pct.mp += ps[sk]; }
-        else addBonus(sk, ps[sk]);
+        addBonus(sk, ps[sk]);
       });
     });
     src = 'aff';
@@ -257,10 +280,9 @@
     src = 'skill';
     (sol.skills || []).forEach(function (s) {
       skillLv[s.id] = s.lv;
-      if (s.id === 'ironwall') addBonus('defPct', 3 * s.lv);
-      if (s.id === 'vigor') addBonus('hpPct', 3 * s.lv);
-      if (s.id === 'swift') swift += 2 * s.lv;
-      if (s.id === 'sharpshoot') { addBonus('atkPct', 2 * s.lv); if (s.lv >= 5) rangeBonus = 1; }
+      var fx = S.PASSIVE_FX[s.id];
+      if (fx) Object.keys(fx).forEach(function (k) { addBonus(k, fx[k] * s.lv); });
+      if (s.id === 'sharpshoot' && s.lv >= 5) rangeBonus = 1;
     });
     src = 'gear';
     // 裝備：武力 → 攻擊、體力 → 兵力、智力 → 智力、統率 → 防禦 / 精神；中綴特效同樣有效
@@ -276,8 +298,7 @@
       Object.keys(procs).forEach(function (k) { procs[k] += i[k] || 0; });
       if (i.speed) moveMul /= 1 + i.speed / 100;
     });
-    ['hp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = st[k] * (1 + pct[k] / 100) + flat[k]; });
-    st.mp *= 1 + mpPct / 100;
+    ['hp', 'mp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = st[k] * (1 + pct[k] / 100) + flat[k]; });
     var bonus = {};                 // 每個來源各加了多少 (取整數)
     Object.keys(parts).forEach(function (pk) {
       bonus[pk] = {};

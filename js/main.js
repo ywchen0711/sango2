@@ -521,6 +521,8 @@
       else if (b.kind === 'bleed') tag('bleed', S.t('流血'), 'down');
       else if (b.kind === 'stun') tag('stun', S.t('混亂'), 'down');
       else if (b.kind === 'slow') tag('slow', S.t('緩速'), 'down');
+      else if (b.kind === 'silence') tag('silence', S.t('封咒'), 'down');
+      else if (b.kind === 'regen') tag('regen', S.t('春風'), 'up');
     });
     if (order.length) h += '<br><small>' + S.t('狀態：') + order.map(function (k) {
       var t = tags[k]; return '<span class="' + t.cls + '">' + t.text + (t.n > 1 ? ' ×' + t.n : '') + '</span>';

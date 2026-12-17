@@ -183,11 +183,49 @@ window.Sango = window.Sango || {};
     curse:       { name: S.t('詛咒'),   kind: 'magic', mp: 14, power: 0.7, color: '#a060c0',
                    debuff: { stat: 'atk', mul: 0.7, dur: 6, label: S.t('攻↓') }, desc: S.t('魔法傷害，目標攻擊 -30% 6 秒') },
     cleanse:     { name: S.t('淨化'),   kind: 'magic', mp: 14, support: true, radius: 2, cleanse: 0.12, color: '#f0fff0',
-                   desc: S.t('解除周圍 2 格友軍的燃燒、流血、緩速、混亂，並回復 12% 兵力') }
+                   desc: S.t('解除周圍 2 格友軍的燃燒、流血、緩速、混亂，並回復 12% 兵力') },
+    // ---- 第三批特技 ----
+    // execute2: 目標兵力低於 below 時傷害 ×mul  selfBuff: 命中後自己獲得增益  bleed: 流血秒數 (每秒最大兵力 2%)
+    // silence: 封咒秒數 (無法發動特技)  mpBurn: 打掉目標 MP 並造成等量傷害的倍率  debuffs: 多個減益
+    whirl:       { name: S.t('迴旋斬'), kind: 'physical', mp: 22, power: 0.7, hits: 2, area: 1, color: '#f0f0c0',
+                   desc: S.t('0.7 倍物理傷害 ×2，波及目標周圍 1 格的敵人') },
+    reap:        { name: S.t('收割'),   kind: 'physical', mp: 16, power: 1.2, execute2: { below: 0.35, mul: 2.2 },
+                   desc: S.t('1.2 倍物理傷害；目標兵力低於 35% 時傷害 ×2.2') },
+    warcry:      { name: S.t('怒吼'),   kind: 'physical', mp: 14, power: 1.1, color: '#ff8040',
+                   selfBuff: { stat: 'atk', mul: 1.25, dur: 8, label: S.t('攻↑') }, desc: S.t('1.1 倍物理傷害，自己攻擊 +25% 8 秒') },
+    snipe:       { name: S.t('狙擊'),   kind: 'physical', mp: 22, power: 2.4, ignoreDef: 0.3, color: '#fff0a0',
+                   desc: S.t('2.4 倍物理傷害，無視三成防禦') },
+    rend:        { name: S.t('裂傷'),   kind: 'physical', mp: 13, power: 1.0, bleed: 5, color: '#ff5050',
+                   desc: S.t('1.0 倍物理傷害並使目標流血 5 秒') },
+    breakArmy:   { name: S.t('破陣'),   kind: 'physical', mp: 18, power: 1.0, area: 1, color: '#ffb060',
+                   debuffs: [{ stat: 'def', mul: 0.8, dur: 6, label: S.t('防↓') }, { stat: 'spr', mul: 0.8, dur: 6, label: S.t('精↓') }],
+                   desc: S.t('範圍物理傷害，目標防禦、精神 -20% 6 秒') },
+    stomp:       { name: S.t('震地'),   kind: 'physical', mp: 20, power: 0.7, area: 1, stun: 0.8, color: '#c8a070',
+                   desc: S.t('範圍物理傷害並混亂 0.8 秒') },
+    venomShot:   { name: S.t('毒箭'),   kind: 'physical', mp: 12, power: 0.9, burn: { ratio: 0.5, dur: 6, from: 'atk' }, color: '#90e040',
+                   desc: S.t('0.9 倍物理傷害並中毒 6 秒 (依攻擊)') },
+    dragonFire:  { name: S.t('火龍'),   kind: 'magic', mp: 24, power: 1.4, area: 1, burn: { ratio: 0.8, dur: 5 }, element: 'fire', color: '#ff4020',
+                   desc: S.t('1.4 倍範圍火屬性魔法傷害並燃燒 5 秒') },
+    judgment:    { name: S.t('天罰'),   kind: 'magic', mp: 30, power: 2.9, color: '#fffbe0', fx: 'bolt', desc: S.t('2.9 倍魔法傷害') },
+    seal:        { name: S.t('封咒'),   kind: 'magic', mp: 15, power: 0.8, silence: 5, color: '#8080ff',
+                   desc: S.t('魔法傷害並封住目標的特技 5 秒') },
+    weaken:      { name: S.t('衰弱'),   kind: 'magic', mp: 16, power: 0.6, color: '#9070a0',
+                   debuffs: [{ stat: 'def', mul: 0.75, dur: 7, label: S.t('防↓') }, { stat: 'spr', mul: 0.75, dur: 7, label: S.t('精↓') }],
+                   desc: S.t('魔法傷害，目標防禦、精神 -25% 7 秒') },
+    manaBurn:    { name: S.t('散魔'),   kind: 'magic', mp: 12, power: 0.9, mpBurn: 20, color: '#60c0ff',
+                   desc: S.t('魔法傷害並打散目標 20 MP，散掉多少就多受多少傷害') },
+    spring:      { name: S.t('春風'),   kind: 'magic', mp: 16, support: true, radius: 2, regen: { ratio: 0.5, dur: 6 }, color: '#80ffb0',
+                   desc: S.t('周圍 2 格友軍 6 秒內持續回復兵力 (每秒智力 ×0.5)') },
+    gale:        { name: S.t('神行'),   kind: 'magic', mp: 16, support: true, radius: 2, haste: { mul: 0.8, dur: 6 }, color: '#80ffe0',
+                   desc: S.t('周圍 2 格友軍移動與攻擊加快 20%，持續 6 秒') },
+    calmMind:    { name: S.t('清心'),   kind: 'magic', mp: 14, support: true, radius: 2, color: '#e0e0ff',
+                   buff: { stat: 'spr', mul: 1.3, dur: 6, label: S.t('精↑') }, desc: S.t('周圍 2 格友軍精神 +30% 6 秒，可疊加 3 層') }
   };
-  S.PHYSICAL_SKILLS = ['charge', 'double', 'pierce', 'sweep', 'triple', 'shieldBash', 'arrowRain', 'execute', 'knockStrike'];
+  S.PHYSICAL_SKILLS = ['charge', 'double', 'pierce', 'sweep', 'triple', 'shieldBash', 'arrowRain', 'execute', 'knockStrike',
+                       'whirl', 'reap', 'warcry', 'snipe', 'rend', 'breakArmy', 'stomp', 'venomShot'];
   S.MAGIC_SKILLS = ['fire', 'thunder', 'confuse', 'heal', 'rally', 'ice', 'poison', 'drain', 'meteor', 'guardian', 'focus',
-                    'chainBolt', 'quake', 'blizzard', 'curse', 'cleanse'];
+                    'chainBolt', 'quake', 'blizzard', 'curse', 'cleanse', 'dragonFire', 'judgment', 'seal', 'weaken', 'manaBurn',
+                    'spring', 'gale', 'calmMind'];
 
   // ---- 主將計策 (玩家可決定施放時機；電腦方由 AI 判斷) ----
   // 軍令：隨時間累積、擊破敵隊額外獲得；主將陣亡後無法再下令

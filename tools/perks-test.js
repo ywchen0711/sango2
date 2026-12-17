@@ -23,3 +23,18 @@ bt.applyDamage(p1, p1.hp + 100); ok(!p1.dead && Math.abs(p1.hp - Math.round(p1.m
 bt.applyDamage(p1, p1.hp + 100); ok(p1.dead, 'but only once');
 p2.hp = p2.maxHp * 0.5; const h0 = p2.hp; for (let i = 0; i < 60; i++) bt.updateBuffs(p2, 1 / 60); ok(p2.hp > h0, 'selfheal regenerates');
 const g = bt.generals[0]; g.x = p2.x + 1; g.y = p2.y; const a0 = g.stat('def'); bt.updateBuffs(p2, 1.1); ok(g.stat('def') > a0 && g.findBuff('aura', 'def'), 'escort aura buffs nearby allies');
+// auras from different officers stack (up to 3), the same officer only refreshes
+{
+  const auraArmy = { name: 'C', units: [mk(['escort', 'brave']), mk(['escort', 'sturdy']), mk(['calm', 'keen'])] };
+  const bt2 = new S.Battle([Object.assign({ war: 50, int: 50, lead: 50, hp: 50 }, auraArmy), Object.assign({ war: 50, int: 50, lead: 50, hp: 50 }, armyB)], { seed: 4 });
+  const [e1, e2, t] = bt2.units.filter(x => x.side === 0 && !x.isGeneral);
+  const base = t.def;
+  bt2.addBuff(t, { kind: 'aura', stat: 'def', mul: 1.08, t: 1.5, src: e1.id });
+  bt2.addBuff(t, { kind: 'aura', stat: 'def', mul: 1.08, t: 1.5, src: e1.id });
+  const one = t.stat('def') / base;
+  bt2.addBuff(t, { kind: 'aura', stat: 'def', mul: 1.08, t: 1.5, src: e2.id });
+  const two = t.stat('def') / base;
+  for (let k = 0; k < 5; k++) bt2.addBuff(t, { kind: 'aura', stat: 'def', mul: 1.08, t: 1.5, src: 900 + k });
+  const cap = t.buffs.filter(b => b.kind === 'aura' && b.stat === 'def').length;
+  ok(Math.abs(one - 1.08) < 0.01 && Math.abs(two - 1.16) < 0.01 && cap === S.BUFF_STACKS, 'auras stack across officers (x' + one.toFixed(2) + ' → x' + two.toFixed(2) + ', cap ' + cap + ')');
+}

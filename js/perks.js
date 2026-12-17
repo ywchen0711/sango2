@@ -21,8 +21,8 @@
     lastStand: { name: S.t('背水'), desc: S.t('兵力低於 30% 時，造成的傷害 +35%') },
     vanguard:  { name: S.t('先登'), desc: S.t('開戰後 20 秒內，造成的傷害 +20%') },
     undying:   { name: S.t('不屈'), desc: S.t('每場戰鬥第一次被打倒時撐住，兵力回到 25%') },
-    inspire:   { name: S.t('鼓舞'), desc: S.t('周圍 2 格友軍攻擊 +8%（光環，不疊加）'), aura: { stat: 'atk', mul: 1.08, color: '#ff9060' } },
-    escort:    { name: S.t('護衛'), desc: S.t('周圍 2 格友軍防禦 +8%（光環，不疊加）'), aura: { stat: 'def', mul: 1.08, color: '#80b0ff' } },
+    inspire:   { name: S.t('鼓舞'), desc: S.t('周圍 2 格友軍攻擊 +8%（光環，多位武將的光環可疊加，最多 3 層）'), aura: { stat: 'atk', mul: 1.08, color: '#ff9060' } },
+    escort:    { name: S.t('護衛'), desc: S.t('周圍 2 格友軍防禦 +8%（光環，多位武將的光環可疊加，最多 3 層）'), aura: { stat: 'def', mul: 1.08, color: '#80b0ff' } },
     bloodlust: { name: S.t('嗜戰'), desc: S.t('每擊潰一隊敵軍，造成的傷害 +6%（最多 5 層，到戰鬥結束）') },
     arrowWard: { name: S.t('避矢'), desc: S.t('受到弓箭傷害 −20%') },
     calm:      { name: S.t('冷靜'), desc: S.t('受到計謀與特技法術傷害 −20%') },
@@ -108,7 +108,7 @@
         var A = S.PERKS[k].aura;
         self.units.forEach(function (o) {
           if (o === u || o.dead || o.side !== u.side || !self.here(o) || cheb(o.x, o.y, u.x, u.y) > 2) return;
-          self.addBuff(o, { kind: 'aura', stat: A.stat, mul: A.mul, t: 1.5, color: A.color });
+          self.addBuff(o, { kind: 'aura', stat: A.stat, mul: A.mul, t: 1.5, color: A.color, src: u.id });
         });
       });
     }

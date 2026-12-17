@@ -1301,6 +1301,21 @@
   // 同類狀態只保留一個 (重新施放會刷新時間)
   S.BUFF_STACKS = 3;
   Battle.prototype.addBuff = function (u, buff) {
+    if (buff.kind === 'aura') {                   // 特性光環：不同武將的光環可以疊加 (最多 S.BUFF_STACKS 層)，同一位武將只刷新時間
+      var mine = null, auras = [];
+      for (var ai = 0; ai < u.buffs.length; ai++) {
+        var ab = u.buffs[ai];
+        if (ab.kind !== 'aura' || ab.stat !== buff.stat) continue;
+        if (ab.src === buff.src) mine = ab; else auras.push(ab);
+      }
+      if (mine) { mine.t = Math.max(mine.t, buff.t); return; }
+      if (auras.length >= S.BUFF_STACKS) {
+        var low = auras.reduce(function (a, b) { return b.t < a.t ? b : a; });
+        u.buffs.splice(u.buffs.indexOf(low), 1);
+      }
+      u.buffs.push(buff);
+      return;
+    }
     if (buff.kind === 'stat' && buff.mul > 1) {   // 增益疊加：滿了就換掉最快結束的那層
       var same = u.buffs.filter(function (b) { return b.kind === 'stat' && b.stat === buff.stat && b.mul > 1; });
       if (same.length >= S.BUFF_STACKS) {

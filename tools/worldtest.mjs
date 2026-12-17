@@ -104,6 +104,15 @@ await page.evaluate(() => document.querySelector('[data-tab="general"]').click()
 await page.evaluate(() => document.querySelector('[data-bestgear]').click()); await wait(300);
 const bg = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { armor: p.equip.armor && p.equip.armor.id, rings: [p.equip.ring1, p.equip.ring2].map(r => r && r.id), msg: [...document.querySelectorAll('.msg')].map(e => e.textContent).join('|') }; });
 ok(bg.armor === 'xuanwu' && bg.rings.indexOf('yuanyang') >= 0, 'best gear equips 玄武甲 and 鴛鴦戒: ' + JSON.stringify(bg));
+// sell all rare (yellow) items in one click
+await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); for (let i = 0; i < 3; i++) p.items.push(Sango.makeItem({ ilvl: 5, quality: 'rare' })); p.items.push(Sango.makeItem({ ilvl: 5, quality: 'magic' })); localStorage.setItem('sango2-guest-profile', JSON.stringify(p)); });
+await page.reload(); await wait(1200);
+page.once('dialog', d => d.accept());
+const sr0 = await page.evaluate(() => { document.querySelector('[data-tab="general"]').click(); const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { rare: p.items.filter(it => it.q === 'rare').length, gold: p.gold }; });
+await wait(300);
+await page.evaluate(() => document.querySelector('[data-sellall="rare"]').click()); await wait(400);
+const sr1 = await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('sango2-guest-profile')); return { rare: p.items.filter(it => it.q === 'rare').length, magic: p.items.filter(it => it.q === 'magic').length, gold: p.gold }; });
+ok(sr0.rare >= 3 && sr1.rare === 0 && sr1.magic >= 1 && sr1.gold > sr0.gold, 'sell all rare sells only the yellow items: ' + JSON.stringify([sr0, sr1]));
 // the detail window lists the general and every soldier with skills and gear
 await page.evaluate(() => document.querySelector('[data-detail]').click()); await wait(300);
 const dt = await page.evaluate(() => { const d = document.querySelector('#detail'); return d ? { cards: d.querySelectorAll('.dcard').length, text: d.textContent.slice(0, 160) } : null; });

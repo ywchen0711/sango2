@@ -596,6 +596,7 @@
     profile.items.forEach(function (it) { count[S.itemInfo(it).slot] = (count[S.itemInfo(it).slot] || 0) + 1; });
     var nNormal = profile.items.filter(function (it) { return it.q === 'normal'; }).length;
     var nMagic = profile.items.filter(function (it) { return it.q === 'magic'; }).length;
+    var nRare = profile.items.filter(function (it) { return it.q === 'rare'; }).length;
     return '<div class="bag-tools"><span class="bag-filter">' +
       [['all', S.t('全部'), profile.items.length]].concat(S.ITEM_SLOT_KEYS.map(function (k) { return [k, S.ITEM_SLOTS[k].split(S.t('・'))[0], count[k] || 0]; }))
         .map(function (f) {
@@ -606,7 +607,8 @@
         return '<button data-bagsort="' + o[0] + '"' + (bagSort === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>';
       }).join('') + '</span>' +
       '<span class="bag-sell"><button data-sellall="normal"' + (nNormal ? '' : ' disabled') + S.t('>賣出全部普通<small>') + nNormal + '</small></button>' +
-      '<button data-sellall="magic"' + (nMagic ? '' : ' disabled') + S.t('>賣出全部魔法<small>') + nMagic + '</small></button></span></div>';
+      '<button data-sellall="magic"' + (nMagic ? '' : ' disabled') + S.t('>賣出全部魔法<small>') + nMagic + '</small></button>' +
+      '<button data-sellall="rare" class="q-rare"' + (nRare ? '' : ' disabled') + S.t('>賣出全部稀有<small>') + nRare + '</small></button></span></div>';
   }
 
   // ======================= 營舍 / 徵兵處 =======================

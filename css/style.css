@@ -533,3 +533,4 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .card .cperk { color: #90e0b0; font-size: 12px; display: block; }
 .perk { color: #90e0b0; }
 .perks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
+.bag-sell button.q-rare { color: #f8e050; }

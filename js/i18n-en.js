@@ -123,7 +123,7 @@ window.Sango = window.Sango || {};
     "<span class=\"bag-sort\">排序 ": "<span class=\"bag-sort\">Sort ",
     "最新": "Newest", "價值": "Value", "品質": "Quality",
     ">賣出全部普通<small>": ">Sell all Normal<small>",
-    ">賣出全部魔法<small>": ">Sell all Magic<small>",
+    ">賣出全部魔法<small>": ">Sell all Magic<small>", ">賣出全部稀有<small>": ">Sell all Rare<small>",
     "<div class=\"box wide\"><h3>營舍 <small>出戰 ": "<div class=\"box wide\"><h3>Barracks <small>deployed ",
     "・共 ": " · total ",
     " 人</small></h3>": "</small></h3>",

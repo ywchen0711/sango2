@@ -1629,6 +1629,71 @@
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // ======================= 軍師 (advisor.js) 用的掛鉤 =======================
+  S.advisorHooks = {
+    profile: function () { return view === 'camp' ? profile : null; },
+    army: playerArmy,
+    maxUnits: function () { return C.MAX_UNITS; },
+    barracks: function () { return BARRACKS; },
+    // 可以推演的目標：敵軍來犯 / 地圖上選的討伐點 / 相鄰的敵城 (內城攻城戰)
+    targets: function (camps) {
+      if (!profile || !profile.world) return [];
+      var w = world(), out = [], sel = mapUI.sel;
+      if (w.threat) out.push({ city: W.node(w.threat.node).name, name: W.node(w.threat.node).name + '守城戰', st: W.stage(w, w.threat.node, w.threat.f, true), defend: true, ready: true, node: w.threat.node });
+      if (sel >= W.CAMP0 && sel < W.SITE0) {
+        var k = sel - W.CAMP0;
+        if (W.campOpen(w, k)) out.push({ city: W.CAMPS[k][1], name: W.CAMPS[k][1], st: W.campStage(w, k), selected: true, ready: W.campNear(w, k), camp: true, node: sel });
+      }
+      neighborIntel().forEach(function (r) { out.push({ city: W.node(r.i).name, name: W.node(r.i).name, st: r.st, ready: r.ready, selected: r.i === sel, node: r.i }); });
+      if (camps) W.CAMPS.forEach(function (c, j) {   // 附近可以討伐的野外據點
+        if (W.CAMP0 + j !== sel && W.campOpen(w, j) && W.campNear(w, j)) out.push({ city: c[1], name: c[1], st: W.campStage(w, j), ready: true, camp: true, node: W.CAMP0 + j });
+      });
+      return out;
+    },
+    // 一群士兵 (都當作出戰) → 戰鬥用的我軍
+    armyOf: function (sols) {
+      return S.playerArmy(Object.assign({}, profile, { soldiers: sols.map(function (s) { return Object.assign({}, s, { active: true }); }) }));
+    },
+    // 電腦代打一場 (和戰力評估同樣的設定)；回傳 { win, hp: 我軍剩餘兵力比例 }
+    battle: function (army, st, stance, seed) {
+      var b = new S.Battle([army, enemyArmy(st)], { levels: [playerLevels(), S.stageLevels(st, diffKey())], control: [false, false], autoTactics: [true, false],
+        eliteChance: D().elite, ilvl: stageIlvl(st.scale), siege: st.siege, field: st.field, seed: seed });
+      if (stance) b.setStance(0, stance);
+      var guard = 0; while (b.state === 'fighting' && guard++ < 60000) b.step(S.SIM_DT);
+      var hp = [0, 0], max = [0, 0];
+      b.units.forEach(function (u) { if (!u.structure && u.side >= 0 && u.side < 2) { max[u.side] += u.maxHp; if (!u.dead) hp[u.side] += Math.max(0, u.hp); } });
+      return { win: b.winner === 0, hp: max[0] ? hp[0] / max[0] : 0, foe: max[1] ? hp[1] / max[1] : 1, time: b.time };
+    },
+    hire: function (i, replaceId) {
+      var rec = profile.recruits[i], price = rec && S.soldierPrice(rec);
+      if (!rec || profile.gold < price || profile.soldiers.length >= BARRACKS) return '錢不夠或營舍已滿';
+      var out = replaceId && findSoldier(replaceId);
+      if (out && out.active && activeCount() >= C.MAX_UNITS) out.active = false;
+      profile.gold -= price;
+      profile.recruits.splice(i, 1);
+      rec.active = activeCount() < C.MAX_UNITS;
+      profile.soldiers.push(rec);
+      campMsg = '招募了' + className(rec) + ' ' + S.soldierFullName(rec) + (rec.active ? '（出戰）' : '（營舍待命）') + (out && !out.active ? '，' + S.soldierFullName(out) + ' 回營舍休息' : '');
+      sfx(rec.q === 'unique' ? 'loot_unique' : 'coin');
+      save(); renderCamp();
+      return campMsg;
+    },
+    setLineup: function (ids) {
+      var on = {}; ids.slice(0, C.MAX_UNITS).forEach(function (id) { on[id] = true; });
+      if (!profile.soldiers.some(function (s) { return on[s.id]; })) return;
+      profile.soldiers.forEach(function (s) { s.active = !!on[s.id]; });
+      campMsg = '軍師調整了出戰陣容'; save(); renderCamp();
+    },
+    addSkill: function (id, idx) {   // 只改資料；全部加完再呼叫 commit
+      var sol = findSoldier(id), sk = sol && sol.skills[idx];
+      if (!sk || !sol.sp || sk.lv >= S.SKILL_MAX) return false;
+      sol.sp--; sk.lv++;
+      return true;
+    },
+    commit: function (msg) { campMsg = msg || ''; save(); if (view === 'camp') renderCamp(); },
+    select: function (node) { if (node == null) return; campTab = 'go'; mapUI.sel = node; renderCamp(); }   // 在地圖上選取
+  };
+
   // ======================= 啟動 =======================
   S.store.onChange = loadProfile;
   S.store.ready.then(loadProfile);

@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 global.window = {};
-for (const f of ['i18n.js', 'config.js', 'items.js', 'soldiers.js', 'explore.js', 'sprites.js', 'fieldgen.js', 'battle.js', 'tactics.js', 'elites.js', 'skills.js', 'mechs.js', 'world.js']) {
+for (const f of ['i18n.js', 'config.js', 'items.js', 'soldiers.js', 'explore.js', 'sprites.js', 'fieldgen.js', 'battle.js', 'tactics.js', 'elites.js', 'skills.js', 'mechs.js', 'perks.js', 'world.js']) {
   vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { filename: f });
 }
 const S = window.Sango, C = S.CAMPAIGN, W = S.World;

@@ -529,3 +529,7 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .wscroll canvas { max-width: none !important; }
 .wzoom { margin-bottom: 4px; font-size: 13px; } .wzoom .tiny { margin: 0 2px; } .wzoom .tiny.on { background: #f0d060; color: #2a1a10; font-weight: bold; }
 .site-result .big-line { font-size: 17px; margin: 8px 0; }
+/* 武將個人特性 */
+.card .cperk { color: #90e0b0; font-size: 12px; display: block; }
+.perk { color: #90e0b0; }
+.perks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }

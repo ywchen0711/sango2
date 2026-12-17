@@ -135,7 +135,8 @@
     if (opts.unique) {
       var u = S.UNIQUE_SOLDIERS[opts.unique];
       return { id: newId(), name: u.name, cls: u.cls, q: 'unique', uid: opts.unique, affixes: [], lv: opts.lv || 0, sp: opts.lv || 0,
-               skills: u.skills.map(function (id) { return { id: id, lv: 1 }; }), equip: {}, active: false };
+               skills: u.skills.map(function (id) { return { id: id, lv: 1 }; }), equip: {}, active: false,
+               perks: S.rollPerks ? S.rollPerks(u.cls) : [] };
     }
     var fam = opts.famous || null;               // [名字, 職業]
     var cls = fam ? fam[1] : opts.cls || pick(S.CLASS_KEYS);
@@ -157,6 +158,7 @@
       });
     });
     if (q === 'rare') sol.title = pick(EPITHETS);
+    sol.perks = S.rollPerks ? S.rollPerks(cls) : [];   // 個人特性 (perks.js)
     return sol;
   };
 
@@ -233,6 +235,16 @@
       else if (k === 'swiftPct') swift += v;
     }
     (sol.affixes || []).forEach(function (a) { addBonus(a.k, a.v); });
+    var mpPct = 0;
+    (sol.perks || []).forEach(function (k) {   // 個人特性的能力加成
+      var ps = S.PERKS && S.PERKS[k] && S.PERKS[k].stat;
+      if (!ps) return;
+      Object.keys(ps).forEach(function (sk) {
+        if (sk === 'move') moveMul /= 1 + ps[sk] / 100;
+        else if (sk === 'mpPct') mpPct += ps[sk];
+        else addBonus(sk, ps[sk]);
+      });
+    });
     if (sol.q === 'unique') { var b = S.UNIQUE_SOLDIERS[sol.uid].bonus; Object.keys(b).forEach(function (k) { addBonus(k, b[k]); }); }
     // 被動技能
     var skillLv = {};
@@ -257,6 +269,7 @@
       if (i.speed) moveMul /= 1 + i.speed / 100;
     });
     ['hp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = st[k] * (1 + pct[k] / 100) + flat[k]; });
+    st.mp *= 1 + mpPct / 100;
     Object.keys(procs).forEach(function (k) { procs[k] = Math.min(S.PROC_CAP[k], procs[k]); });
     var phys = [], magic = [];
     (sol.skills || []).forEach(function (s) {
@@ -268,7 +281,7 @@
       type: C.type, name: S.romanize(sol.name), lv: sol.lv, quality: sol.q, sol: sol,   // sol：戰鬥中查看武將詳情 (裝備、詞綴)
       hp: Math.round(st.hp), mp: Math.round(st.mp), atk: Math.round(st.atk), def: Math.round(st.def),
       int: Math.round(st.int), spr: Math.round(st.spr),
-      physSkills: phys, magicSkills: magic, skillLv: skillLv, procs: procs,
+      physSkills: phys, magicSkills: magic, skillLv: skillLv, procs: procs, perks: (sol.perks || []).slice(),
       moveMul: moveMul, attackMul: (C.attackMul || 1) / (1 + swift / 100),
       ranged: C.ranged != null ? C.ranged : !!T.ranged, range: (C.range || T.range) + (T.ranged || C.ranged ? rangeBonus : 0)
     };
@@ -291,6 +304,7 @@
     S.SOLDIER_EQUIP_KEYS.forEach(function (k) { x.equip[k] = x.equip[k] ? S.normalizeItem(x.equip[k]) : null; });
     x.lv = x.lv || 0;
     x.sp = x.sp || 0;
+    if (S.fixPerks) S.fixPerks(x);   // 舊存檔沒有個人特性：補兩個
     return x;
   };
 })(window.Sango);

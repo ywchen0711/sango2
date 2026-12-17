@@ -516,6 +516,7 @@
     h += '<br><small>' + S.t('兵力 ') + Math.max(0, Math.ceil(u.hp)) + '/' + u.maxHp + S.t('　MP ') + Math.floor(u.mp) + '/' + u.maxMp +
       S.t('　攻擊 ') + u.atk + S.t('　防禦 ') + u.def + S.t('　智力 ') + u.int + S.t('　精神 ') + u.spr + (u.ranged ? S.t('　射程 ') + u.range : '') + '</small>';
     if (u.cls && S.CLASS_TRAITS) h += '<br><small class="trait">' + S.classTraitText(u.cls) + '</small>';
+    if (u.sol && u.sol.perks && u.sol.perks.length) h += '<br><small class="perk">' + S.perksText(u.sol) + '</small>';
     if (skills.length) h += '<br><small>' + S.t('技能：') + skills.join(S.t('、')) + '</small>';
     if (sol && S.soldierAffixLines(sol).length) h += '<br><small class="aff">' + S.t('詞綴：') + S.soldierAffixLines(sol).map(function (a) { return a.line; }).join(S.t('、')) + '</small>';
     if (pl.length) h += '<br><small class="aff">' + S.t('特效：') + pl.join(S.t('、')) + '</small>';

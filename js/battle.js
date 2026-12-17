@@ -79,6 +79,10 @@
       this.skillLv = preset.skillLv || null;
       this.procs = preset.procs || null;
       this.sol = preset.sol || null;
+      if (preset.perks && preset.perks.length) {   // 個人特性 (perks.js)
+        this.pk = {};
+        for (var pi = 0; pi < preset.perks.length; pi++) this.pk[preset.perks[pi]] = true;
+      }
     }
     // 職業 (專屬能力用)：士兵角色看 sol.cls (敵方特殊兵種外型不同就不算)；沒有角色的一般兵用基本兵種
     var pc = preset && preset.sol && S.CLASSES[preset.sol.cls];
@@ -122,7 +126,7 @@
     var up = 0, down = 1;
     for (var i = 0; i < this.buffs.length; i++) {
       var b = this.buffs[i];
-      if (b.kind !== 'stat' || b.stat !== name) continue;
+      if ((b.kind !== 'stat' && b.kind !== 'aura') || b.stat !== name) continue;   // aura：特性光環 (不疊加)
       if (b.mul > 1) up += b.mul - 1; else down *= b.mul;
     }
     return this[name] * (1 + up) * down;
@@ -1027,7 +1031,7 @@
     var skLv = (u.skillLv && skId && u.skillLv[skId]) || 1;   // 士兵的技能等級：威力 +6% / 級、發動率 +0.5% / 級
     var skill = null, wise = u.cls === 'strategist';             // 謀士奇謀：發動率 ×2、耗 MP −30%
     var cost = sk ? Math.round(sk.mp * (wise ? 0.7 : 1)) : 0;
-    if (sk && u.mp >= cost && this.rng() < (S.SKILL_CHANCE + 0.005 * (skLv - 1)) * (wise ? 2 : 1)) {
+    if (sk && u.mp >= cost && this.rng() < (S.SKILL_CHANCE + 0.005 * (skLv - 1)) * (wise ? 2 : 1) * (u.pk && u.pk.veteran ? 1.3 : 1)) {   // 特性老練
       if (sk.support) {
         u.skillMul = 1 + 0.06 * (skLv - 1);
         if (this.castSupport(u, sk)) { u.mp -= cost; this.countSkill(sk); u.charged = false; return; }
@@ -1110,6 +1114,7 @@
           this.addText(t, S.t('致命!'), '#ff4060', 0.9, -0.9);
         }
         if (tp && tp.dr && !hit.magic) dmg = Math.max(1, Math.round(dmg * (1 - tp.dr / 100)));   // 物理減傷
+        if ((u.pk || t.pk) && this.perkDamage) { dmg = this.perkDamage(u, t, hit, dmg); if (!dmg) continue; }   // 個人特性 (閃避回傳 0)
         // 粉碎一擊：額外打掉目標目前兵力的 15% (主將 / 箭塔只有 5%)
         if (procs && procs.crush && !hit.magic && t === e && this.rng() < procs.crush / 100) {
           var crushed = Math.max(1, Math.round(t.hp * (t.isGeneral || t.structure ? 0.05 : 0.15)));
@@ -1118,6 +1123,7 @@
         }
         var wasAlive = !t.dead;
         this.applyDamage(t, dmg, hit.magic ? '#e0b0ff' : null);
+        if (wasAlive && t.dead) u.kills = (u.kills || 0) + 1;   // 特性嗜戰
         drained += dmg;
         if (u.elite) this.eliteOnHit(u, dmg);
         if (procs && procs.leech && !u.dead) u.hp = Math.min(u.maxHp, u.hp + dmg * procs.leech / 100);
@@ -1267,7 +1273,7 @@
     e.hp -= dmg;
     e.flashT = 0.12;
     this.addText(e, '-' + dmg, color || (e.side === 0 ? '#a8d8ff' : '#ffc8a8'), 0.8);
-    if (e.hp <= 0) this.kill(e);
+    if (e.hp <= 0 && !(e.pk && this.perkSurvive && this.perkSurvive(e))) this.kill(e);   // 特性不屈
   };
 
   // 中綴特效：依機率讓目標燃燒 / 混亂 / 緩速
@@ -1318,6 +1324,7 @@
   };
 
   Battle.prototype.updateBuffs = function (u, dt) {
+    if (u.pk && this.perkTick) this.perkTick(u, dt);   // 個人特性：自癒、堅守、光環
     for (var i = u.buffs.length - 1; i >= 0 && !u.dead; i--) {
       var b = u.buffs[i];
       b.t -= dt;

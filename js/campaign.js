@@ -658,6 +658,7 @@
           '<span class="cmeta" title="' + S.classTraitText(sol.cls) + '">' + className(sol) + '・' + S.CLASS_TRAITS[sol.cls].name + S.t('　Lv') + sol.lv + (sol.sp ? S.t('　<b class="sp">技能點 ') + sol.sp + '</b>' : '') + '</span>' +
           S.t('<span class="cstat">兵 ') + st.hp + S.t('　攻 ') + st.atk + S.t('　防 ') + st.def + S.t('　智 ') + st.int + '</span>' +
           '<span class="cskill">' + soldierSkillsText(sol) + '</span>' +
+          (sol.perks && sol.perks.length ? '<span class="cperk" title="' + S.perksText(sol) + '">' + S.t('特性：') + S.perkNames(sol) + '</span>' : '') +
           '<button data-active="' + sol.id + '" class="' + (sol.active ? 'on' : '') + '"' +
             (!sol.active && activeCount() >= C.MAX_UNITS ? S.t(' disabled title="出戰已滿 9 隊"') : '') + '>' + (sol.active ? S.t('出戰中') : S.t('休息中')) + '</button>' +
           (dismissMode ? '' : ' <button data-dismiss="' + sol.id + '" class="tiny danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + ' title="讓這位武將離隊，退回 ' + refundOf(sol) + ' 金">離隊</button>') +
@@ -678,6 +679,7 @@
           (maxLv ? S.t('已達上限') : 'Lv▲<small>' + cost + S.t(' 經驗</small>')) + '</button>' +
         '<button data-dismiss="' + sol.id + '" class="danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + '>離隊</button></div>' +
       '<div class="trait">' + S.classTraitText(sol.cls) + '</div>' +
+      (sol.perks && sol.perks.length ? '<div class="perks">' + sol.perks.map(function (k) { return '<span class="perk">' + S.perkText(k) + '</span>'; }).join('') + '</div>' : '') +
       S.t('<div class="sstats">兵力 ') + st.hp + S.t('　MP ') + st.mp + S.t('　攻擊 ') + st.atk + S.t('　防禦 ') + st.def + S.t('　智力 ') + st.int + S.t('　精神 ') + st.spr +
         (st.ranged ? S.t('　射程 ') + st.range : '') +
         (Object.keys(st.procs).some(function (k) { return st.procs[k]; }) ? S.t('　<span class="aff-infix">') + S.statLines(st.procs).join(S.t('、')) + '</span>' : '') + '</div>' +
@@ -710,7 +712,8 @@
         var price = S.soldierPrice(sol), st = S.soldierStats(sol);
         return '<div class="item recruit"><img class="cicon" src="' + S.classIcon(sol.cls) + '" alt="">' + soldierLabel(sol) +
           '<span class="itag">' + S.SOLDIER_QUALITIES[sol.q].name + S.t('・') + className(sol) + S.t('・Lv') + sol.lv + '</span>' +
-          S.t('<span class="idesc">兵 ') + st.hp + S.t('　攻 ') + st.atk + S.t('　防 ') + st.def + S.t('　智 ') + st.int + S.t('　技能：') + soldierSkillsText(sol) + '<br><span class="trait">' + S.classTraitText(sol.cls) + '</span></span>' +
+          S.t('<span class="idesc">兵 ') + st.hp + S.t('　攻 ') + st.atk + S.t('　防 ') + st.def + S.t('　智 ') + st.int + S.t('　技能：') + soldierSkillsText(sol) + '<br><span class="trait">' + S.classTraitText(sol.cls) + '</span>' +
+            (sol.perks && sol.perks.length ? '<br><span class="perk">' + S.perksText(sol) + '</span>' : '') + '</span>' +
           '<span class="ibtns"><button data-hire="' + i + '"' + (full || profile.gold < price ? ' disabled' : '') + S.t('>招募<small>') + price + S.t(' 金</small></button></span>') +
           (S.soldierAffixLines(sol).length ? '<span class="iaff">' + soldierAffixText(sol) + '</span>' : '') + '</div>';
       }).join('') : S.t('<p class="hint">今天酒館裡沒有人想從軍，下次再來吧</p>')) +

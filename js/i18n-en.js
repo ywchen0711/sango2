@@ -527,6 +527,8 @@ window.Sango = window.Sango || {};
     "開啟時由電腦判斷時機施放計策；關閉則完全由你手動施放": "When on, the computer casts tactics for you; when off, you cast them yourself",
     "自動計策": "Auto tactics",
     "自動探索": "Auto explore",
+    "基礎": "Base", "合計": "Total", "詞綴": "Affixes", "技能": "Skills", "特性": "Perks", "裝備": "Gear", "光環": "Aura ", "急行": "Haste",
+    "攻": "ATK", "防": "DEF", "智": "INT", "精": "SPR", "燃燒": "Burning", "基礎 → 目前：": "Base → now: ", "狀態：": "Status: ",
     "機關拉桿": "Lever", "寶庫鐵閘": "Vault gate", "火藥桶": "Powder keg", "傳送陣": "Teleport circle", "瞭望台": "Watchtower",
     "走上去拉下拉桿，打開附近的機關寶庫": "Step on it to pull the lever and open a nearby vault",
     "關著的鐵閘，要找到地圖上的拉桿才能打開": "A closed gate; find the lever somewhere on the map",

@@ -501,6 +501,33 @@
 
   // ---- 戰鬥中查看敵我武將的詳情 (打開時暫停，關掉後恢復) ----
   var btnUnits = document.getElementById('btn-units');
+  // 能力：基礎 (開戰時，含等級 / 詞綴 / 特性 / 裝備) → 目前 (加上增益、光環、減益)
+  var BUFF_STAT = { atk: '攻', def: '防', int: '智', spr: '精' };
+  function battleStats(u) {
+    var cols = ['atk', 'def', 'int', 'spr'], names = { atk: '攻擊', def: '防禦', int: '智力', spr: '精神' };
+    var row = cols.map(function (k) {
+      var now = Math.round(u.stat(k)), d = now - u[k];
+      return S.t(names[k]) + ' ' + u[k] + (d ? ' → <b class="' + (d > 0 ? 'up' : 'down') + '">' + now + '</b>' : '');
+    }).join(S.t('　'));
+    var h = '<br><small class="bstats">' + S.t('基礎 → 目前：') + row + '</small>';
+    var tags = {}, order = [];
+    function tag(key, text, cls) { if (!tags[key]) { tags[key] = { text: text, n: 0, cls: cls }; order.push(key); } tags[key].n++; }
+    (u.buffs || []).forEach(function (b) {
+      var st = BUFF_STAT[b.stat] || '';
+      if (b.kind === 'stat') tag('s' + b.stat + (b.mul > 1 ? '+' : '-'), S.t(st) + (b.mul > 1 ? '↑' : '↓') + ' ' + (b.mul > 1 ? '+' : '') + Math.round((b.mul - 1) * 100) + '%', b.mul > 1 ? 'up' : 'down');
+      else if (b.kind === 'aura') tag('a' + b.stat, S.t('光環') + S.t(st) + ' +' + Math.round((b.mul - 1) * 100) + '%', 'up');
+      else if (b.kind === 'haste') tag('haste', S.t('急行'), 'up');
+      else if (b.kind === 'burn') tag('burn', S.t('燃燒'), 'down');
+      else if (b.kind === 'bleed') tag('bleed', S.t('流血'), 'down');
+      else if (b.kind === 'stun') tag('stun', S.t('混亂'), 'down');
+      else if (b.kind === 'slow') tag('slow', S.t('緩速'), 'down');
+    });
+    if (order.length) h += '<br><small>' + S.t('狀態：') + order.map(function (k) {
+      var t = tags[k]; return '<span class="' + t.cls + '">' + t.text + (t.n > 1 ? ' ×' + t.n : '') + '</span>';
+    }).join(S.t('、')) + '</small>';
+    return h;
+  }
+
   function unitCard(u) {
     var army = armies[u.side], sol = u.sol, q = sol ? sol.q : u.quality, kind;
     if (u.isGeneral) kind = S.t('主將');
@@ -513,8 +540,8 @@
     var h = '<div class="ucard' + (u.dead ? ' dead' : '') + '"><b class="' + (q ? 'q-' + q : '') + '">' + esc(sol ? S.soldierFullName(sol) : u.name) + '</b> <small>' +
       (q && S.SOLDIER_QUALITIES[q] ? S.SOLDIER_QUALITIES[q].name + S.t('・') : '') + kind + (u.level ? S.t('・') + 'Lv' + u.level : '') + (u.dead ? S.t('・陣亡') : '') + '</small>';
     if (u.isGeneral) h += '<br><small>' + S.STAT_KEYS.map(function (k) { return S.STAT_NAMES[k] + ' ' + army[k]; }).join(S.t('　')) + '</small>';
-    h += '<br><small>' + S.t('兵力 ') + Math.max(0, Math.ceil(u.hp)) + '/' + u.maxHp + S.t('　MP ') + Math.floor(u.mp) + '/' + u.maxMp +
-      S.t('　攻擊 ') + u.atk + S.t('　防禦 ') + u.def + S.t('　智力 ') + u.int + S.t('　精神 ') + u.spr + (u.ranged ? S.t('　射程 ') + u.range : '') + '</small>';
+    h += '<br><small>' + S.t('兵力 ') + Math.max(0, Math.ceil(u.hp)) + '/' + u.maxHp + S.t('　MP ') + Math.floor(u.mp) + '/' + u.maxMp + (u.ranged ? S.t('　射程 ') + u.range : '') + '</small>';
+    h += battleStats(u);
     if (u.cls && S.CLASS_TRAITS) h += '<br><small class="trait">' + S.classTraitText(u.cls) + '</small>';
     if (u.sol && u.sol.perks && u.sol.perks.length) h += '<br><small class="perk">' + S.perksText(u.sol) + '</small>';
     if (skills.length) h += '<br><small>' + S.t('技能：') + skills.join(S.t('、')) + '</small>';

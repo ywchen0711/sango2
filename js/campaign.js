@@ -624,6 +624,22 @@
     }).join('');
   }
   // ---- 武將離隊：單人 (卡片上的按鈕) 或批次勾選；退回 3 成身價，身上的裝備放回倉庫 ----
+  // 武將能力表：基礎 (職業 × 品質 × 等級) + 詞綴 / 技能 / 特性 / 裝備 = 合計
+  var STAT_COLS = [['hp', '兵力'], ['mp', 'MP'], ['atk', '攻擊'], ['def', '防禦'], ['int', '智力'], ['spr', '精神']];
+  var BONUS_ROWS = [['aff', '詞綴'], ['skill', '技能'], ['perk', '特性'], ['gear', '裝備']];
+  function statTable(st) {
+    if (!st.base) return '';
+    var head = '<tr><th></th>' + STAT_COLS.map(function (c) { return '<th>' + S.t(c[1]) + '</th>'; }).join('') + '</tr>';
+    var rows = '<tr class="base"><th>' + S.t('基礎') + '</th>' + STAT_COLS.map(function (c) { return '<td>' + st.base[c[0]] + '</td>'; }).join('') + '</tr>';
+    BONUS_ROWS.forEach(function (r) {
+      var b = st.bonus[r[0]];
+      if (!STAT_COLS.some(function (c) { return b[c[0]]; })) return;   // 沒有加成的來源不顯示
+      rows += '<tr class="add"><th>' + S.t(r[1]) + '</th>' + STAT_COLS.map(function (c) { return '<td>' + (b[c[0]] ? '+' + b[c[0]] : '') + '</td>'; }).join('') + '</tr>';
+    });
+    rows += '<tr class="total"><th>' + S.t('合計') + '</th>' + STAT_COLS.map(function (c) { return '<td>' + st[c[0]] + '</td>'; }).join('') + '</tr>';
+    return '<table class="stattab">' + head + rows + '</table>';
+  }
+
   var dismissMode = false, dismissSel = {};
   function refundOf(sol) { return Math.floor(S.soldierPrice(sol) * 0.3); }
   function dismissSoldiers(list) {
@@ -682,8 +698,8 @@
         '<button data-dismiss="' + sol.id + '" class="danger"' + (profile.soldiers.length <= 1 ? ' disabled' : '') + '>離隊</button></div>' +
       '<div class="trait">' + S.classTraitText(sol.cls) + '</div>' +
       (sol.perks && sol.perks.length ? '<div class="perks">' + sol.perks.map(function (k) { return '<span class="perk">' + S.perkText(k) + '</span>'; }).join('') + '</div>' : '') +
-      S.t('<div class="sstats">兵力 ') + st.hp + S.t('　MP ') + st.mp + S.t('　攻擊 ') + st.atk + S.t('　防禦 ') + st.def + S.t('　智力 ') + st.int + S.t('　精神 ') + st.spr +
-        (st.ranged ? S.t('　射程 ') + st.range : '') +
+      statTable(st) +
+      S.t('<div class="sstats">') + (st.ranged ? S.t('射程 ') + st.range : '') +
         (Object.keys(st.procs).some(function (k) { return st.procs[k]; }) ? S.t('　<span class="aff-infix">') + S.statLines(st.procs).join(S.t('、')) + '</span>' : '') + '</div>' +
       (S.soldierAffixLines(sol).length ? '<div class="iaff">' + soldierAffixText(sol) + '</div>' : '') +
       S.t('<h4>技能 <small>每升一級得到 1 點技能點（目前 ') + sol.sp + S.t(' 點），技能最高 ') + S.SKILL_MAX + S.t(' 級</small></h4>') +

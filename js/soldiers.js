@@ -225,51 +225,65 @@
     var lvMul = 1 + sol.lv * S.LEVEL.BONUS;
     var st = {};
     ['hp', 'mp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = T[k] * (C.mul[k] || 1) * Q.mul * lvMul; });
+    var base = { hp: st.hp, mp: st.mp, atk: st.atk, def: st.def, int: st.int, spr: st.spr };   // 基礎：職業 × 品質 × 等級
     var pct = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat = { hp: 0, atk: 0, def: 0, int: 0, spr: 0 };
+    // 各來源的加成 (顯示「基礎 → 加成後」用)：詞綴 / 技能 / 特性 / 裝備
+    var parts = {}, src = 'aff';
+    ['aff', 'skill', 'perk', 'gear'].forEach(function (k) { parts[k] = { pct: { hp: 0, mp: 0, atk: 0, def: 0, int: 0, spr: 0 }, flat: { hp: 0, atk: 0, def: 0, int: 0, spr: 0 } }; });
     var procs = { crit: 0, leech: 0, burn: 0, stun: 0, slow: 0, pierce: 0, mleech: 0, crush: 0, wound: 0, thorns: 0, dr: 0, hpk: 0 }, swift = 0, moveMul = C.moveMul || 1, rangeBonus = 0;
     function addBonus(k, v) {
       var m = /^(hp|atk|def|int|spr)Pct$/.exec(k);
-      if (m) pct[m[1]] += v;
-      else if (flat[k] != null) flat[k] += v;
+      if (m) { pct[m[1]] += v; parts[src].pct[m[1]] += v; }
+      else if (flat[k] != null) { flat[k] += v; parts[src].flat[k] += v; }
       else if (procs[k] != null) procs[k] += v;
       else if (k === 'swiftPct') swift += v;
     }
     (sol.affixes || []).forEach(function (a) { addBonus(a.k, a.v); });
     var mpPct = 0;
+    src = 'perk';
     (sol.perks || []).forEach(function (k) {   // 個人特性的能力加成
       var ps = S.PERKS && S.PERKS[k] && S.PERKS[k].stat;
       if (!ps) return;
       Object.keys(ps).forEach(function (sk) {
         if (sk === 'move') moveMul /= 1 + ps[sk] / 100;
-        else if (sk === 'mpPct') mpPct += ps[sk];
+        else if (sk === 'mpPct') { mpPct += ps[sk]; parts.perk.pct.mp += ps[sk]; }
         else addBonus(sk, ps[sk]);
       });
     });
+    src = 'aff';
     if (sol.q === 'unique') { var b = S.UNIQUE_SOLDIERS[sol.uid].bonus; Object.keys(b).forEach(function (k) { addBonus(k, b[k]); }); }
     // 被動技能
     var skillLv = {};
+    src = 'skill';
     (sol.skills || []).forEach(function (s) {
       skillLv[s.id] = s.lv;
-      if (s.id === 'ironwall') pct.def += 3 * s.lv;
-      if (s.id === 'vigor') pct.hp += 3 * s.lv;
+      if (s.id === 'ironwall') addBonus('defPct', 3 * s.lv);
+      if (s.id === 'vigor') addBonus('hpPct', 3 * s.lv);
       if (s.id === 'swift') swift += 2 * s.lv;
-      if (s.id === 'sharpshoot') { pct.atk += 2 * s.lv; if (s.lv >= 5) rangeBonus = 1; }
+      if (s.id === 'sharpshoot') { addBonus('atkPct', 2 * s.lv); if (s.lv >= 5) rangeBonus = 1; }
     });
+    src = 'gear';
     // 裝備：武力 → 攻擊、體力 → 兵力、智力 → 智力、統率 → 防禦 / 精神；中綴特效同樣有效
     S.SOLDIER_EQUIP_KEYS.forEach(function (slot) {
       var it = sol.equip && sol.equip[slot];
       if (!it) return;
       var i = S.itemInfo(it).stats;
-      flat.atk += (i.war || 0) * 0.4;
-      flat.hp += (i.hp || 0) * 4;
-      flat.int += (i.int || 0) * 0.4;
-      flat.def += (i.lead || 0) * 0.3;
-      flat.spr += (i.lead || 0) * 0.2;
+      addBonus('atk', (i.war || 0) * 0.4);
+      addBonus('hp', (i.hp || 0) * 4);
+      addBonus('int', (i.int || 0) * 0.4);
+      addBonus('def', (i.lead || 0) * 0.3);
+      addBonus('spr', (i.lead || 0) * 0.2);
       Object.keys(procs).forEach(function (k) { procs[k] += i[k] || 0; });
       if (i.speed) moveMul /= 1 + i.speed / 100;
     });
     ['hp', 'atk', 'def', 'int', 'spr'].forEach(function (k) { st[k] = st[k] * (1 + pct[k] / 100) + flat[k]; });
     st.mp *= 1 + mpPct / 100;
+    var bonus = {};                 // 每個來源各加了多少 (取整數)
+    Object.keys(parts).forEach(function (pk) {
+      bonus[pk] = {};
+      Object.keys(base).forEach(function (k) { bonus[pk][k] = Math.round(base[k] * parts[pk].pct[k] / 100 + (parts[pk].flat[k] || 0)); });
+    });
+    Object.keys(base).forEach(function (k) { base[k] = Math.round(base[k]); });
     Object.keys(procs).forEach(function (k) { procs[k] = Math.min(S.PROC_CAP[k], procs[k]); });
     var phys = [], magic = [];
     (sol.skills || []).forEach(function (s) {
@@ -282,6 +296,7 @@
       hp: Math.round(st.hp), mp: Math.round(st.mp), atk: Math.round(st.atk), def: Math.round(st.def),
       int: Math.round(st.int), spr: Math.round(st.spr),
       physSkills: phys, magicSkills: magic, skillLv: skillLv, procs: procs, perks: (sol.perks || []).slice(),
+      base: base, bonus: bonus,
       moveMul: moveMul, attackMul: (C.attackMul || 1) / (1 + swift / 100),
       ranged: C.ranged != null ? C.ranged : !!T.ranged, range: (C.range || T.range) + (T.ranged || C.ranged ? rangeBonus : 0)
     };

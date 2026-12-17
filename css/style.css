@@ -534,3 +534,13 @@ button.danger { background: linear-gradient(#b8442e, #9a3220 55%, #7a2416); colo
 .perk { color: #90e0b0; }
 .perks { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 2px 0 4px; }
 .bag-sell button.q-rare { color: #f8e050; }
+/* 武將能力表：基礎 → 各來源加成 → 合計 */
+.army table.stattab, table.stattab { border-collapse: collapse; font-size: 13px; margin: 4px 0; width: max-content; }
+.stattab td { min-width: 44px; }
+.army .stattab th, .army .stattab td, .stattab th, .stattab td { padding: 1px 10px; text-align: right; border-bottom: none; }
+.stattab tr:first-child th { color: var(--muted); font-weight: normal; }
+.stattab tr th:first-child { text-align: left; color: var(--muted); font-weight: normal; }
+.stattab tr.add td { color: #90e0b0; }
+.stattab tr.total td { font-weight: bold; border-top: 1px solid rgba(255,255,255,0.2); }
+.ucard .bstats { font-size: 12px; }
+.ucard .up { color: #90e0b0; } .ucard .down { color: #ff8070; }

@@ -402,6 +402,11 @@
       g.fillStyle = S.SHRINES[sh.type].color;
       g.fillRect(mx + sh.x * s - 1, my + sh.y * s - 1, 2, 2);
     });
+    (battle.mechs || []).forEach(function (m) {   // 機關：拉桿紅、瞭望台黃、傳送陣青
+      if (m.gone || m.type === 'gate' || m.type === 'barrel' || (m.used && m.type !== 'tele') || !battle.seen[m.y * W + m.x]) return;
+      g.fillStyle = m.type === 'lever' ? '#ff5030' : m.type === 'tower' ? '#f0d070' : '#60e0ff';
+      g.fillRect(mx + m.x * s - 1, my + m.y * s - 1, 2, 2);
+    });
     (battle.portals || []).forEach(function (p) {
       if (!battle.seen[p.y * W + p.x]) return;
       g.fillStyle = p.exit ? '#f0f0a0' : '#c060ff';
@@ -508,10 +513,52 @@
     if (this.hoverChest === c) { g.strokeStyle = '#f8f040'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 15, 15); }
   };
 
+  // ---- 機關 (mechs.js)：鐵閘、拉桿、火藥桶、傳送陣、瞭望台 ----
+  var TELE_COL = ['#60e0ff', '#ff80e0', '#a0ff80', '#ffd060'];
+  Renderer.prototype.drawMechs = function (battle) {
+    var g = this.ctx, T = S.TILE, t = battle.time, self = this;
+    (battle.mechs || []).forEach(function (m) {
+      if (m.gone || !battle.seen[m.y * battle.cols + m.x]) return;
+      var x = m.x * T, y = m.y * T;
+      function r(col, a, b, w, h) { g.fillStyle = col; g.fillRect(x + a, y + b, w, h); }
+      if (m.type === 'gate') {
+        r('#2a2420', 0, 0, 16, 16);
+        if (m.open) { r('#5a5048', 0, 0, 16, 3); for (var i = 1; i < 16; i += 3) r('#9098a0', i, 0, 1, 3); }
+        else { for (var j = 1; j < 16; j += 3) r('#9098a0', j, 0, 1, 16); r('#707880', 0, 4, 16, 1); r('#707880', 0, 11, 16, 1); r('#c0c8d0', 0, 0, 16, 1); }
+      } else if (m.type === 'lever') {
+        r('rgba(0,0,0,0.3)', 3, 13, 10, 2); r('#505058', 3, 10, 10, 4); r('#707078', 4, 10, 8, 1);
+        g.strokeStyle = '#8a5a28'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 8, y + 11);
+        var tip = m.used ? [13, 4] : [3, 4]; g.lineTo(x + tip[0], y + tip[1]); g.stroke();
+        r(m.used ? '#60d060' : '#e04030', tip[0] - 1.5, tip[1] - 1.5, 3, 3);
+        if (!m.used && Math.floor(t * 2) % 2) r('#fff0a0', tip[0] - 0.5, tip[1] - 0.5, 1, 1);
+      } else if (m.type === 'barrel') {
+        var lit = m.fuse > 0, shake = lit ? Math.sin(t * 40) * 0.6 : 0;
+        x += shake;
+        r('rgba(0,0,0,0.3)', 3, 13, 10, 2); r('#5a3010', 3, 3, 10, 11); r('#8a5020', 4, 3, 8, 11); r('#a86830', 5, 4, 3, 9);
+        r('#303030', 3, 5, 10, 1); r('#303030', 3, 11, 10, 1); r('#d02818', 6, 7, 4, 3); r('#ffd060', 7, 8, 2, 1);
+        if (lit) {                   // 引信冒火花，越接近爆炸閃得越快
+          r('#ffe080', 9, 1, 1, 2); if (Math.floor(t * (6 + 10 / Math.max(0.3, m.fuse))) % 2) { r('#ff6020', 8, 0, 3, 2); r('rgba(255,96,32,0.25)', 0, 0, 16, 16); }
+        }
+      } else if (m.type === 'tele') {
+        var col = TELE_COL[m.pair % TELE_COL.length], ph = 0.5 + 0.5 * Math.sin(t * 3 + m.pair);
+        g.globalAlpha = 0.35 + 0.3 * ph; g.fillStyle = col; g.beginPath(); g.ellipse(x + 8, y + 10, 7, 4, 0, 0, Math.PI * 2); g.fill();
+        g.globalAlpha = 1; g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.ellipse(x + 8, y + 10, 7, 4, 0, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(x + 8, y + 10, 3.5, 2, 0, 0, Math.PI * 2); g.stroke();
+        r('#ffffff', 7.5, 9.5 - ph * 4, 1, 2);
+      } else if (m.type === 'tower') {
+        r('rgba(0,0,0,0.3)', 2, 13, 12, 2); r('#5a3a1a', 3, 5, 1, 9); r('#5a3a1a', 12, 5, 1, 9); r('#7a5228', 3, 9, 10, 1);
+        r('#7a5228', 2, 4, 12, 2); r('#a07040', 3, 1, 10, 3); r('#5a3a1a', 2, 0, 12, 1);
+        r(m.used ? '#808080' : '#e04030', 12, -4, 1, 4); r(m.used ? '#a0a0a0' : '#f8d838', 13, -4, 3, 2);
+      }
+      if (self.hoverMech === m) { g.strokeStyle = '#f8f040'; g.lineWidth = 1; g.strokeRect(m.x * T + 0.5, y + 0.5, 15, 15); }
+    });
+  };
+
   Renderer.prototype.drawChests = function (battle) {
     var g = this.ctx, T = S.TILE;
     var self = this;
     this.drawPortals(battle);
+    this.drawMechs(battle);
     battle.units.forEach(function (u) {
       if (u.dead || !u.chestGoal || !battle.here(u)) return;
       g.strokeStyle = u.side === 0 ? 'rgba(88,168,248,0.8)' : 'rgba(248,104,56,0.8)';

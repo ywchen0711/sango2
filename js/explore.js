@@ -421,6 +421,10 @@
       shrines.push({ x: q3.x, y: q3.y, type: kinds[shrines.length] });
     }
 
+    // 機關：寶庫 + 拉桿、火藥桶、傳送陣、瞭望台 (mechs.js)
+    var mechs = S.placeMechs ? S.placeMechs({ g: g, P: P, rng: rng, start: start, boss: boss, centers: centers, chests: chests, AK: AK,
+                                              wallCh: TH.area === 'cave' ? '#' : 'W', mul: TH.mechs }) : [];
+
     // 流浪武者
     function addWanderer(area, plc, p) {
       var uniques = Object.keys(S.UNIQUE_SOLDIERS).filter(function (id) { return S.UNIQUE_SOLDIERS[id].ilvl <= ilvl; });
@@ -441,7 +445,7 @@
     }
 
     // ---- 洞穴 / 地下迷宮 ----
-    var areas = [{ name: TH.name || S.t('野外'), theme: TH.area, cols: W, rows: H, chests: chests, shrines: shrines, portals: [] }];
+    var areas = [{ name: TH.name || S.t('野外'), theme: TH.area, cols: W, rows: H, chests: chests, shrines: shrines, portals: [], mechs: mechs }];
     var nCaves = Math.round(ri(E.CAVES[0], E.CAVES[1]) * TH.caves * Math.sqrt(AK)), caveSpots = [];
     for (i = 0; i < nCaves; i++) {
       var ent = P.spot(rng, [{ x: start.x, y: start.y, gap: 16 }, { x: boss.x, y: boss.y, gap: 16 }]

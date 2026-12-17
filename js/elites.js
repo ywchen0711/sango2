@@ -212,6 +212,9 @@
         if (self.autoDanger(e.x, e.y)) return;
         consider(e.x, e.y, 'enemy', e);
       });
+      (this.mechs || []).forEach(function (m) {     // 拉桿、瞭望台
+        if ((m.type === 'lever' || m.type === 'tower') && !m.used && seen[self.idx(m.x, m.y)] && !self.autoDanger(m.x, m.y)) consider(m.x, m.y, 'mech', m, m.type === 'tower' ? -6 : 0);
+      });
       (this.portals || []).forEach(function (p) {   // 還沒去過的洞穴 / 迷宮
         var to = self.areas[p.to];
         if (to && !to.autoVisited && seen[self.idx(p.x, p.y)]) consider(p.x, p.y, 'portal', p, 4);
@@ -267,7 +270,7 @@
   B.autoValid = function (goal) {
     if (!goal) return false;
     if (goal.kind === 'chest') return goal.ref.open;
-    if (goal.kind === 'shrine') return !goal.ref.used;
+    if (goal.kind === 'shrine' || goal.kind === 'mech') return !goal.ref.used;
     if (goal.kind === 'enemy') { if (goal.x !== goal.ref.x || goal.y !== goal.ref.y) goal.field = null; goal.x = goal.ref.x; goal.y = goal.ref.y; return !goal.ref.dead && this.here(goal.ref); }
     if (goal.kind === 'fog') return !this.seen[this.idx(goal.x, goal.y)];
     return true;

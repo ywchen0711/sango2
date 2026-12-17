@@ -255,6 +255,7 @@
         return { id: i, x: c.x, y: c.y, loot: c.loot, poi: c.poi || null, quality: c.quality || null, item: c.loot ? 'loot' : c.poi ? 'poi' : self.rollChestItem(), open: true, born: 0 };
       });
     });
+    if (this.initMechs) this.initMechs();   // 機關 (mechs.js)
     this.useArea(0);
     this.units.forEach(function (u) { if (u.side === 0) u.awake = true; });
     this.campLeft = {};
@@ -273,6 +274,7 @@
     if (a.chests) this.chests = a.chests;
     if (a.shrines) this.shrines = a.shrines;
     this.portals = a.portals;
+    this.mechs = a.mechs || [];
   };
   // 單位是否在目前的區域 (一般戰鬥永遠是)
   Battle.prototype.here = function (u) { return !this.explore || (u.area || 0) === this.area; };
@@ -314,7 +316,7 @@
     this.visionT = 0;
     this.updateVision();
     var a = this.areas[p.to];
-    this.notify(p.to === 0 ? S.t('回到野外') : S.t('進入 ') + a.name + (a.kind === 'labyrinth' ? S.t('（迷宮深處藏有寶物）') : ''), '#c0e0ff');
+    if (!p.tele) this.notify(p.to === 0 ? S.t('回到野外') : S.t('進入 ') + a.name + (a.kind === 'labyrinth' ? S.t('（迷宮深處藏有寶物）') : ''), '#c0e0ff');
     this.sound('reinforce');
   };
 
@@ -673,7 +675,7 @@
     if (this.state === 'fighting') {
       this.time += dt;
       if (this.time >= this.timeLimit) this.timeUp();
-      else this.updateEvents(dt);
+      else { this.updateEvents(dt); if (this.mechs && this.mechs.length) this.updateMechs(dt); }
     }
     // 每步打亂行動順序，避免固定某一方先動
     var order = this.order;
@@ -722,6 +724,7 @@
         // 玩家的主將自己走 (WASD) 或下令移動到出入口上 → 切換區域
         var o = u.order, portal = this.explore && u.isGeneral && u.side === 0 && o && this.time >= this.travelReady && this.portalAt(u.x, u.y);
         if (portal && (o.kind === 'walk' || (o.kind === 'move' && o.x === u.x && o.y === u.y))) this.travel(portal);
+        else if (this.mechs && this.mechs.length) this.stepMech(u, o);   // 機關：拉桿、瞭望台、傳送陣
       }
       return;
     }

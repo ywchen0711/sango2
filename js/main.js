@@ -366,8 +366,12 @@
     renderer.hoverChest = mouseTile && active && !aiming && !commanding ? battle.chestAt(mouseTile.x, mouseTile.y) : null;
     var myGeneral = hoverUnit && hoverUnit === battle.generals[humanSide] && canCommand();
     canvas.classList.toggle('pointer', !!renderer.hoverChest || !!myGeneral);
+    var hm = renderer.hoverMech = mouseTile && active && explore && !aiming && battle.mechAt && battle.mechAt(mouseTile.x, mouseTile.y);
+    if (hm && !battle.seen[battle.idx(hm.x, hm.y)]) hm = renderer.hoverMech = null;
+    if (hm) canvas.classList.add('pointer');
     var hp = renderer.hoverChest && renderer.hoverChest.poi && renderer.hoverChest.poi !== 'mimic' && S.POIS[renderer.hoverChest.poi];   // 探索點的說明
-    canvas.title = hp ? hp.name + '：' + hp.desc + '（點一下派人過去）' : '';
+    canvas.title = hm ? S.MECHS[hm.type].name + '：' + S.MECHS[hm.type].desc + (hm.used ? S.t('（已使用）') : hm.open ? S.t('（已打開）') : '') :
+                   hp ? hp.name + '：' + hp.desc + '（點一下派人過去）' : '';
     canvas.classList.toggle('commanding', commanding);
     canvas.classList.toggle('attack', !!hoverUnit && hoverUnit.side !== humanSide && canCommand() && !aiming);
     setHighlight(hoverUnit ? hoverUnit.id : -1);
@@ -399,6 +403,14 @@
     if (portal && battle.seen[battle.idx(portal.x, portal.y)]) {   // 點洞穴入口 / 出口：主將走過去並進入
       var okP = battle.commandGeneral(humanSide, { kind: 'move', x: portal.x, y: portal.y });
       hint(okP ? (portal.exit ? S.t('走向出口') : S.t('前往 ') + portal.name) : S.t('無法前往'));
+      return;
+    }
+    var mech = explore && battle.mechAt(mouseTile.x, mouseTile.y);
+    if (mech && battle.seen[battle.idx(mech.x, mech.y)]) {   // 機關：火藥桶點燃；拉桿、瞭望台、傳送陣讓主將走過去
+      if (mech.type === 'barrel') { hint(battle.lightBarrel(humanSide, mech) ? S.t('點燃引信！3 秒後爆炸，快離開') : S.t('太遠了：要有部隊在火藥桶 6 格內')); return; }
+      if (mech.type === 'gate') { hint(mech.open ? S.t('鐵閘已經打開了') : S.t('鐵閘關著：找到地圖上的機關拉桿（紅色把手）')); return; }
+      var okM = battle.commandGeneral(humanSide, { kind: 'move', x: mech.x, y: mech.y });
+      hint(okM ? S.t('前往') + S.MECHS[mech.type].name : S.t('無法前往'));
       return;
     }
     if (explore) { hint(S.t('用 W A S D 移動主將，點敵人攻擊；走進洞穴入口可以切換場景')); return; }

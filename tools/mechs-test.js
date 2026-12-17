@@ -37,12 +37,15 @@ b.reveal(bar.x, bar.y, 3); const far = b.lightBarrel(0, bar);
 b.occ[b.idx(g.x, g.y)] = null; g.x = g.fromX = bar.x + 4; g.y = g.fromY = bar.y; while (b.isWall(g.x, g.y) || b.occ[b.idx(g.x, g.y)]) g.y++; b.occ[b.idx(g.x, g.y)] = g;
 b.addBuff(e, { kind: 'stun', t: 5 }); const lit = b.lightBarrel(0, bar), hp0 = e.hp;
 let minHp = e.hp; for (let i = 0; i < 200; i++) { b.step(S.SIM_DT); minHp = Math.min(minHp, e.hp); }
+ok(!far && lit && bar.gone && (e.dead || minHp <= hp0 - e.maxHp * 0.4) && !b.isWall(bar.x, bar.y), 'barrel: too far refused, lit nearby, explodes and hurts the enemy (' + hp0 + '→' + minHp + ')');
 // teleport
 const pad = b.mechs.find(m => m.type === 'tele');
 b.occ[b.idx(g.x, g.y)] = null; g.x = g.fromX = pad.x - 1; g.y = g.fromY = pad.y; if (b.isWall(g.x, g.y) || b.occ[b.idx(g.x, g.y)]) { g.x = pad.x + 1; g.fromX = g.x; } b.occ[b.idx(g.x, g.y)] = g;
 b.travelReady = 0; b.state = 'fighting';
 b.occ[b.idx(g.x, g.y)] = null; g.x = g.fromX = pad.x; g.y = g.fromY = pad.y; b.occ[b.idx(g.x, g.y)] = g; b.stepMech(g, { kind: 'walk' });
+ok(Math.max(Math.abs(g.x - pad.to.x), Math.abs(g.y - pad.to.y)) <= 3, 'teleport circle moves the general to its pair');
 const tw = b.mechs.find(m => m.type === 'tower');
 const seen0 = b.seen.reduce((a, v) => a + v, 0);
 b.occ[b.idx(g.x, g.y)] = null; g.x = g.fromX = tw.x; g.y = g.fromY = tw.y - 1; if (b.isWall(g.x, g.y)) g.y = g.fromY = tw.y + 1; b.occ[b.idx(g.x, g.y)] = g;
 b.moveTo(g, tw.x, tw.y); for (let i = 0; i < 60; i++) b.step(S.SIM_DT);
+ok(tw.used && b.seen.reduce((a, v) => a + v, 0) > seen0 + 500, 'watchtower reveals the fog');

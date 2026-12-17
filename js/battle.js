@@ -148,7 +148,8 @@
     this.rng = this.seed != null ? mulberry32(this.seed) : S.random;
     this.armies = armies;
     this.levels = opts.levels || null;
-    this.autoTactics = opts.autoTactics || [false, false];   // 玩家方的計策交給電腦判斷
+    this.autoTactics = opts.autoTactics || [false, false];
+    this.autoExploreMode = (opts.autoExplore || ['off', 'off']).slice();   // 探索地圖：主將自動探索   // 玩家方的計策交給電腦判斷
     this.units = [];
     this.projectiles = [];
     this.effects = [];
@@ -438,11 +439,20 @@
     var near = u.isGeneral ? this.unitsNear(1, u.x, u.y, E.GENERAL_ENGAGE).filter(function (e) { return this.isVisible(e.x, e.y); }, this)
                            : this.unitsNear(1, u.x, u.y, E.ENGAGE);
     near = near.filter(function (e) { return !e.brute || e.awake; });   // 沉睡的強敵不主動去惹 (要打就右鍵集火或點它)
+    if (near.length) near = this.reachable(u, near, u.isGeneral ? E.GENERAL_ENGAGE + 8 : E.ENGAGE + 6);   // 隔著牆打不到的不理
+    var am = u.isGeneral && this.autoExploreMode && this.autoExploreMode[0];
+    if (am === 'clear' && !u.order) {             // 探索優先：還有地方沒探索完就不去惹沉睡的敵將
+      var bossNow = this.autoGoal && this.autoGoal.kind === 'enemy' && this.autoGoal.ref.camp === 0;
+      if (!bossNow) near = near.filter(function (e) {   // 不追鹿、不去惹敵將附近還在睡的敵人
+        return !e.passive && (e.awake ? e.camp !== 0 || e.target : !this.autoDanger(e.x, e.y));
+      }, this);
+    }
     var f = this.focus[0];        // 集火目標：稍遠也會去打
     if (f && !f.dead && !u.isGeneral && cheb(f.x, f.y, u.x, u.y) <= E.CHASE && near.indexOf(f) < 0) near.push(f);
     if (u.order) return this.alive(1);
     if (near.length) return near;
     if (u.chestGoal && u.chestGoal.open && this.stepToward(u, u.chestGoal)) return null;
+    if (u.isGeneral && this.autoExplore(u)) return null;   // 自動探索
     // 附近沒有敵人：士兵跟著主將走
     var g = this.generals[0];
     if (!u.isGeneral && g && !g.dead && cheb(u.x, u.y, g.x, g.y) > E.FOLLOW) {
@@ -451,6 +461,20 @@
     }
     u.thinkCd = 0.25 + this.rng() * 0.15;
     return null;
+  };
+
+  // 走得到 (或射程內打得到) 的敵人；隔著牆、繞很遠才到的不算
+  Battle.prototype.reachable = function (u, list, maxD) {
+    var field = null, self = this;
+    return list.filter(function (e) {
+      if (cheb(u.x, u.y, e.x, e.y) <= 1 || (u.ranged && euclid(u.x, u.y, e.x, e.y) <= self.rangeOf(u))) return true;
+      if (!field) field = self.distanceField(u.x, u.y, maxD);
+      for (var d = 0; d < 8; d++) {
+        var nx = e.x + DIRS[d][0], ny = e.y + DIRS[d][1];
+        if (self.inBounds(nx, ny) && field[self.idx(nx, ny)] >= 0) return true;
+      }
+      return false;
+    });
   };
 
   // 溫馴的動物 (鹿)：我軍靠近就逃開，平靜後慢慢走回原處

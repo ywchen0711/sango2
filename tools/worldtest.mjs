@@ -67,6 +67,16 @@ ok(pz.vis && pz.frozen && /繼續/.test(pz.label), 'the pause button freezes the
 if (shot) await page.screenshot({ path: shot + '_pause.png' });
 const outerInfo = await page.evaluate(() => ({ explore: !!Sango.currentBattle.explore, title: document.querySelector('#battle-title, .caption') ? 1 : 0 }));
 ok(outerInfo.explore, 'attacking starts with the outer barbican on the explore map');
+// auto explore: the selector shows on explore maps; with 探索優先 the general walks off by itself without touching the boss
+const ae = await page.evaluate(async () => {
+  const lbl = document.querySelector('#lbl-autoexp'), sel = document.querySelector('#sel-autoexp'), b = Sango.currentBattle, g = b.generals[0];
+  sel.value = 'clear'; sel.dispatchEvent(new Event('change'));
+  const x0 = g.x, y0 = g.y;
+  for (let i = 0; i < 1500 && b.state === 'fighting'; i++) b.step(Sango.SIM_DT);
+  return { shown: !lbl.hidden, mode: b.autoExploreMode[0], moved: Math.abs(g.x - x0) + Math.abs(g.y - y0), boss: !!b.bossAwake, set: Sango.game.getSettings().autoExplore };
+});
+ok(ae.shown && ae.mode === 'clear' && ae.moved > 5 && !ae.boss && ae.set === 'clear', 'auto explore moves the general and leaves the boss for last: ' + JSON.stringify(ae));
+await page.evaluate(() => { const s = document.querySelector('#sel-autoexp'); s.value = 'off'; s.dispatchEvent(new Event('change')); });
 await page.evaluate(() => Sango.game.onOver(0)); await wait(600);
 const res0 = await page.evaluate(() => document.querySelector('#result').textContent.replace(/\s+/g, ' '));
 const w0 = await W();

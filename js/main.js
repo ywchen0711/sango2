@@ -12,6 +12,7 @@
   var chkBars = document.getElementById('chk-bars');
   var chkAutoTac = document.getElementById('chk-autotac');
   var chkHold = document.getElementById('chk-hold'), lblHold = document.getElementById('lbl-hold');
+  var selAuto = document.getElementById('sel-autoexp'), lblAuto = document.getElementById('lbl-autoexp');
   var btnSound = document.getElementById('btn-sound');
   var btnDash = document.getElementById('btn-dash');
   var btnWhirl = document.getElementById('btn-whirl');
@@ -56,7 +57,8 @@
     battle = S.currentBattle = new S.Battle(armies, { control: [true, false], autoTactics: [chkAutoTac.checked, false],
                                                       levels: levels, explore: explore,
                                                       eliteChance: extra.eliteChance, ilvl: extra.ilvl, mf: extra.mf, df: extra.df, siege: extra.siege, field: extra.field,
-                                                      holdArchers: [chkHold.checked, false] });   // S.currentBattle：方便在主控台除錯
+                                                      holdArchers: [chkHold.checked, false], autoExplore: [selAuto.value, 'off'] });
+    lblAuto.hidden = !explore;   // S.currentBattle：方便在主控台除錯
     lblHold.hidden = !(battle.inside && battle.insideSide === humanSide);   // 只有我方守城時才顯示
     battle.setStance(humanSide, stanceKey);
     running = false;
@@ -566,6 +568,13 @@
     chkHold.blur();
     if (S.game.onSettings) S.game.onSettings();
   });
+  selAuto.addEventListener('change', function () {
+    battle.autoExploreMode[0] = selAuto.value; battle.autoGoal = null;
+    hint({ off: S.t('自動探索關閉：主將只迎擊附近的敵人'), clear: S.t('自動探索：先把寶箱、探索點、敵營、洞穴都清完，最後才打敵將'),
+           boss: S.t('自動探索：直接去找敵將') }[selAuto.value]);
+    selAuto.blur();
+    if (S.game.onSettings) S.game.onSettings();
+  });
   chkAutoTac.addEventListener('change', function () {
     battle.autoTactics[0] = chkAutoTac.checked;
     hint(chkAutoTac.checked ? S.t('計策交給電腦判斷施放（你仍可手動施放）') : S.t('計策改由你手動施放'));
@@ -695,7 +704,7 @@
       updateTactics();
     },
     setCaption: function (c) { renderer.caption = c; },
-    getSettings: function () { return { speed: speed, bars: chkBars.checked, autoTactics: chkAutoTac.checked, holdArchers: chkHold.checked, zoom: renderer.zoom, sound: S.Sound.level, stance: stanceKey }; },
+    getSettings: function () { return { speed: speed, bars: chkBars.checked, autoTactics: chkAutoTac.checked, holdArchers: chkHold.checked, autoExplore: selAuto.value, zoom: renderer.zoom, sound: S.Sound.level, stance: stanceKey }; },
     applySettings: function (set) {
       set = set || {};
       if (set.speed) setSpeed(Number(set.speed));
@@ -704,6 +713,7 @@
       if (set.sound != null) { S.Sound.setLevel(set.sound); btnSound.textContent = S.Sound.icon(); }
       if (set.zoom === 1 || set.zoom === 2) renderer.zoom = set.zoom;
       if (set.holdArchers != null) { chkHold.checked = !!set.holdArchers; if (battle) battle.holdArchers[humanSide] = chkHold.checked; }
+      if (set.autoExplore && S.AUTO_EXPLORE[set.autoExplore]) { selAuto.value = set.autoExplore; if (battle) battle.autoExploreMode[0] = selAuto.value; }
       if (set.autoTactics != null) { chkAutoTac.checked = !!set.autoTactics; if (battle) battle.autoTactics[0] = chkAutoTac.checked; }
     }
   };
